@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import {
   AlignCenter, AlignLeft, AlignRight, Bold, BringToFront, Copy, Download, Eraser,
-  ImagePlus, Pencil, Printer, Redo2, RotateCw, SendToBack, Share2, Trash2, Type, Undo2,
+  ImagePlus, Pencil, Printer, Redo2, RotateCw, Scissors, SendToBack, Share2, Trash2, Type, Undo2,
 } from 'lucide-react';
 import type { Ctx } from '../lib/ctx';
 import { Btn, Card, Modal } from '../components/ui';
@@ -390,6 +390,22 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     commit({ ...doc, elements: [...doc.elements, copy] });
     setSelectedId(copy.id);
   };
+  /** Split one big text box into one element per visible line, stacked in
+   *  place with the same settings, so a single line/word can be moved and
+   *  enlarged on its own. Uses the wrapped lines the user actually sees. */
+  const splitLines = (el: TextEl) => {
+    const lines = wrapLines(el).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) return;
+    const pieces: El[] = lines.map((line, i) => ({
+      ...el, id: uid(), text: line, rotation: 0,
+      y: el.y + i * el.fontSize * LINE_HEIGHT,
+    }));
+    const idx = doc.elements.findIndex((e) => e.id === el.id);
+    const elements = [...doc.elements];
+    elements.splice(idx, 1, ...pieces);
+    commit({ ...doc, elements });
+    setSelectedId(pieces[0].id);
+  };
   const removeEl = (id: string) => {
     commit({ ...doc, elements: doc.elements.filter((e) => e.id !== id) });
     setSelectedId(null);
@@ -553,9 +569,10 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const toolBtn = 'flex flex-col items-center gap-0.5 rounded-lg bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700 shadow-sm active:bg-green-50 disabled:opacity-40';
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
-      {/* Top actions */}
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="mx-auto max-w-3xl space-y-3 pb-24">
+      {/* Top actions: sticky under the app header so Add text is always
+          reachable without scrolling back past the canvas. */}
+      <div className="sticky top-[60px] z-30 flex flex-wrap items-center gap-2 rounded-2xl bg-green-50/95 p-2 shadow-sm backdrop-blur lg:top-4">
         <Btn onClick={addText}><Type size={16} />{t.addText}</Btn>
         <Btn variant="soft" onClick={() => fileRef.current?.click()}>
           <ImagePlus size={16} />{t.galleryPic}
@@ -666,7 +683,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
 
       {/* Selected element toolbar */}
       {selected && (
-        <Card className="!p-3">
+        <Card className="sticky bottom-16 z-30 !p-3 shadow-xl">
           <div className="flex flex-wrap gap-1.5">
             {selected.kind === 'text' && (
               <>
@@ -674,6 +691,12 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                   onClick={() => { setEditingId(selected.id); setEditText(selected.text); }}>
                   <Pencil size={17} />{t.editText}
                 </button>
+                {wrapLines(selected).filter((l) => l.trim()).length > 1 && (
+                  <button type="button" className={`${toolBtn} !bg-green-700 !text-white`}
+                    onClick={() => splitLines(selected)}>
+                    <Scissors size={17} />{t.splitLines}
+                  </button>
+                )}
                 <button type="button" aria-label={t.bold}
                   className={`${toolBtn} ${selected.bold ? '!bg-green-700 !text-white' : ''}`}
                   onClick={() => patchEl(selected.id, { bold: !selected.bold })}>
@@ -717,9 +740,9 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {selected.kind === 'text' && (
               <div>
-                <label>{t.fontSize} ({Math.round(selected.fontSize)})</label>
-                <input type="range" min={20} max={160} step={1} value={selected.fontSize}
-                  className="!p-0 accent-green-700"
+                <label className="!text-sm !text-green-900">{t.fontSize} ({Math.round(selected.fontSize)})</label>
+                <input type="range" min={20} max={220} step={1} value={selected.fontSize}
+                  className="h-8 w-full !p-0 accent-green-700"
                   onChange={(e) => livePatchEl(selected.id, { fontSize: Number(e.target.value) })}
                   onPointerUp={endBurst} onBlur={endBurst} />
               </div>

@@ -255,8 +255,10 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
           </footer>
         </main>
 
-        {/* Mobile bottom navigation: first 4 + More sheet for the rest */}
-        {moreOpen && (
+        {/* Mobile bottom navigation: first 4 + More sheet for the rest.
+            Hidden on Urdu Designer so its toolbars are never covered;
+            the section chip bar at the top still navigates. */}
+        {moreOpen && page !== 'urduDesigner' && (
           <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMoreOpen(false)}>
             <div className="absolute inset-x-2 bottom-32 rounded-2xl bg-white p-4 shadow-xl"
               onClick={(e) => e.stopPropagation()}>
@@ -266,6 +268,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
             </div>
           </div>
         )}
+        {page !== 'urduDesigner' && (
         <nav className="fixed inset-x-2 bottom-14 z-40 flex rounded-2xl border border-green-100 bg-white/95 shadow-lg backdrop-blur lg:hidden">
           {nav.slice(0, 4).map((n) => navButton(n, true))}
           <button onClick={() => setMoreOpen((v) => !v)}
@@ -279,6 +282,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
             )}
           </button>
         </nav>
+        )}
       </div>
     </div>
   );
