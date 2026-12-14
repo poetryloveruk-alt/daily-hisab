@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import {
   BellRing, Boxes, Building2, ContactRound, FileText, HandCoins, Landmark,
   LayoutDashboard, LayoutGrid, LogOut, Settings as SettingsIcon, Store,
-  Users, Wallet, ReceiptText, Zap,
+  ScrollText, Users, Wallet, ReceiptText, Zap,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { dictionaries } from './lib/i18n';
@@ -25,6 +25,7 @@ import Loans from './pages/Loans';
 import Rent from './pages/Rent';
 import Bills from './pages/Bills';
 import Crm from './pages/Crm';
+import Slip from './pages/Slip';
 import { Loading } from './components/ui';
 import { InstallAppButton } from './components/InstallApp';
 
@@ -140,6 +141,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
     { page: 'shop', label: t.shop, icon: Store },
     { page: 'stock', label: t.stock, icon: Boxes },
     { page: 'invoices', label: t.invoices, icon: FileText },
+    { page: 'slip', label: t.slip, icon: ScrollText },
     { page: 'loans', label: t.loans, icon: Landmark },
     { page: 'rent', label: t.rent, icon: Building2 },
     { page: 'bills', label: t.bills, icon: Zap },
@@ -239,6 +241,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
           {page === 'shop' && <Shop ctx={ctx} />}
           {page === 'stock' && <Stock ctx={ctx} />}
           {page === 'invoices' && <Invoices ctx={ctx} />}
+          {page === 'slip' && <Slip ctx={ctx} />}
           {page === 'loans' && <Loans ctx={ctx} />}
           {page === 'rent' && <Rent ctx={ctx} />}
           {page === 'bills' && <Bills ctx={ctx} />}

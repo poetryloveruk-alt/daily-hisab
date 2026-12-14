@@ -175,11 +175,11 @@ export function useBluetoothPrint(t: Dict): {
   return { busy: state === 'busy', print, reset: () => setState('idle'), note };
 }
 
-export function BluetoothPrintButton({ t, busy, onClick }: {
-  t: Dict; busy: boolean; onClick: () => void;
+export function BluetoothPrintButton({ t, busy, onClick, disabled }: {
+  t: Dict; busy: boolean; onClick: () => void; disabled?: boolean;
 }) {
   return (
-    <Btn variant="soft" disabled={busy} onClick={onClick}>
+    <Btn variant="soft" disabled={busy || disabled} onClick={onClick}>
       {busy ? <Loader2 size={16} className="animate-spin" /> : <Bluetooth size={16} />}
       {t.bluetoothPrint}
     </Btn>

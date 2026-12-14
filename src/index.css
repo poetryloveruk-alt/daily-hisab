@@ -37,7 +37,8 @@ label {
   .no-print { display: none !important; }
 
   /* Long names/values wrap instead of clipping, in RTL and LTR alike */
-  #receipt-print dt, #receipt-print dd, #receipt-print li span, #receipt-print p {
+  #receipt-print dt, #receipt-print dd, #receipt-print li span, #receipt-print p,
+  #receipt-print dl > div {
     min-width: 0; overflow-wrap: anywhere;
   }
   #receipt-print dd { text-align: end; }

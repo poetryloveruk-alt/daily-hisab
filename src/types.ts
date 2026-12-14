@@ -127,7 +127,7 @@ export interface Reminder {
 export type Page =
   | 'dashboard' | 'committees' | 'udhaar' | 'cashbook'
   | 'expenses' | 'reminders' | 'settings'
-  | 'shop' | 'stock' | 'invoices' | 'loans' | 'rent' | 'bills' | 'crm';
+  | 'shop' | 'stock' | 'invoices' | 'slip' | 'loans' | 'rent' | 'bills' | 'crm';
 
 export interface ReceiptData {
   title: string;

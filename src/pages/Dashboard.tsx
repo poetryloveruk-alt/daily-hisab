@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowDownCircle, ArrowUpCircle, BellRing, Boxes, Building2, ContactRound, FileText,
-  HandCoins, Landmark, ReceiptText, Settings as SettingsIcon, Store, Users, Wallet, Zap,
+  HandCoins, Landmark, ReceiptText, ScrollText, Settings as SettingsIcon, Store, Users, Wallet, Zap,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
@@ -120,6 +120,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
     { page: 'shop', label: t.shop, icon: Store },
     { page: 'stock', label: t.stock, icon: Boxes },
     { page: 'invoices', label: t.invoices, icon: FileText },
+    { page: 'slip', label: t.slip, icon: ScrollText },
     { page: 'loans', label: t.loans, icon: Landmark },
     { page: 'rent', label: t.rent, icon: Building2 },
     { page: 'bills', label: t.bills, icon: Zap },

@@ -119,6 +119,11 @@ const en = {
   supplier: 'Supplier', lead: 'Lead', followups: 'Follow-ups', addFollowup: 'Add follow-up',
   followupDate: 'Follow-up date', note: 'Note', selectContact: 'Select a contact to see follow-ups',
   followupsDue: 'Follow-ups due',
+  slip: 'Slip', slipHeading: 'Heading (optional)', slipText: 'Slip text',
+  slipTextHint: 'Write one line per row. For an amount, write it like: Tea - 100',
+  slipTotal: 'Total amount (optional)',
+  slipTotalHint: 'Leave blank and the amounts in the lines are added automatically.',
+  slipNamePhone: 'Name / phone (optional)', slipPreview: 'Slip preview', slipClear: 'Clear slip',
 };
 
 export type Dict = typeof en;
@@ -242,6 +247,11 @@ const ur: Dict = {
   supplier: 'سپلائر', lead: 'ممکنہ گاہک', followups: 'فالو اپ', addFollowup: 'فالو اپ شامل کریں',
   followupDate: 'فالو اپ کی تاریخ', note: 'نوٹ', selectContact: 'فالو اپ دیکھنے کے لیے رابطہ منتخب کریں',
   followupsDue: 'واجب فالو اپ',
+  slip: 'پرچی', slipHeading: 'سرخی (اختیاری)', slipText: 'پرچی کا متن',
+  slipTextHint: 'ہر سطر الگ لکھیں۔ رقم کے لیے اس طرح لکھیں: چائے - 100',
+  slipTotal: 'کل رقم (اختیاری)',
+  slipTotalHint: 'خالی چھوڑیں تو سطروں کی رقمیں خود جمع ہو جائیں گی۔',
+  slipNamePhone: 'نام / فون (اختیاری)', slipPreview: 'پرچی کی جھلک', slipClear: 'پرچی صاف کریں',
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, ur };
