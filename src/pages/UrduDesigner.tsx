@@ -320,9 +320,16 @@ const wrapLines = (el: TextEl): string[] =>
     Math.max(40, el.w - (el.letterSpacing ?? 0) * 12));
 const lineHeightOf = (el: TextEl): number =>
   fontOf(el).lineHeight * (el.lineSpacing ?? 1);
+/** Nastaliq glyphs rise ~0.64em above the centre of their line box, so a
+ *  text box needs headroom above the first line or the top of the first
+ *  line clips at the page edge in preview and export. The pad is part of
+ *  the element height everywhere (preview padding, export baseline,
+ *  clamping) so all three agree. */
+const textTopPad = (el: TextEl): number =>
+  el.fontSize * (fontOf(el).lineHeight >= 2 ? 0.75 : 0.35);
 const elHeight = (el: El): number =>
   el.kind === 'text'
-    ? Math.max(1, wrapLines(el).length) * el.fontSize * lineHeightOf(el)
+    ? textTopPad(el) + Math.max(1, wrapLines(el).length) * el.fontSize * lineHeightOf(el)
     : el.h;
 const overflowsPage = (el: El, page: { w: number; h: number }): boolean =>
   el.rotation === 0
@@ -375,11 +382,12 @@ function keepOnPage(el: El, page: { w: number; h: number }): El {
     }
   }
   const h = elHeight(out);
-  const x = out.w <= page.w - 40
-    ? Math.min(page.w - 20 - out.w, Math.max(20, out.x))
+  const edge = out.kind === 'text' ? 40 : 20;
+  const x = out.w <= page.w - edge * 2
+    ? Math.min(page.w - edge - out.w, Math.max(edge, out.x))
     : (page.w - out.w) / 2;
-  const y = h <= page.h - 40
-    ? Math.min(page.h - 20 - h, Math.max(20, out.y))
+  const y = h <= page.h - edge * 2
+    ? Math.min(page.h - edge - h, Math.max(edge, out.y))
     : Math.min(page.h - h / 2, Math.max(-h / 2, out.y));
   return { ...out, x, y } as El;
 }
@@ -665,7 +673,7 @@ async function renderImage(
       const lineH = el.fontSize * lineHeightOf(el);
       wrapLines(el).forEach((line, i) => {
         if (!line) return;
-        const y = -h / 2 + lineH * (i + 0.5);
+        const y = -h / 2 + textTopPad(el) + lineH * (i + 0.5);
         if (el.stroke) {
           ctx.lineWidth = Math.max(1, el.fontSize / 16);
           ctx.strokeStyle = '#ffffff';
@@ -868,7 +876,12 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     const ro = new ResizeObserver(update);
     ro.observe(node);
     return () => ro.disconnect();
-  }, [fullScreen, screen, selectedId, toolPanel]);
+  }, [screen]);
+  // When a panel opens/closes the viewport height changes; at fit zoom the
+  // whole page must be visible from its top, never scrolled/clipped.
+  useEffect(() => {
+    if (zoom <= 1) viewRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [toolPanel, selectedId, zoom]);
   const fitScale = Math.min(viewSize.w / page.w, viewSize.h / page.h);
   const scale = Math.max(0.05, fitScale * zoom);
 
@@ -1215,10 +1228,12 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const splitLines = (el: TextEl) => {
     const lines = wrapLines(el).map((l) => l.trim()).filter(Boolean);
     if (lines.length < 2) return;
-    const pieces: El[] = lines.map((line, i) => ({
-      ...el, id: uid(), text: line, rotation: 0,
-      y: el.y + i * el.fontSize * lineHeightOf(el),
-    }));
+    let nextY = el.y;
+    const pieces: El[] = lines.map((line) => {
+      const piece: TextEl = { ...el, id: uid(), text: line, rotation: 0, y: nextY };
+      nextY += elHeight(piece);
+      return piece;
+    });
     const idx = doc.elements.findIndex((e) => e.id === el.id);
     const elements = [...doc.elements];
     elements.splice(idx, 1, ...pieces);
@@ -1833,22 +1848,22 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           <MoreHorizontal size={17} />{t.more}
         </button>
        </div>
-       {showTools && (<>
-       <div className="flex flex-wrap items-center gap-2">
+       {showTools && !palette && (<>
+       {/* All expanded tools in ONE horizontally scrolling row, so the
+           sticky header is at most 2 compact rows on a phone. */}
+       <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1" dir="ltr">
         <button type="button" className={toolBtn} onClick={() => { setScreen('home'); void loadDesigns(); }}>
           <Home size={17} />{t.backToDesigner}
         </button>
         <input value={designTitle} onChange={(e) => setDesignTitle(e.target.value)}
           placeholder={t.untitledDesign} aria-label={t.designTitle}
-          className="min-w-[130px] flex-1 !py-2 text-sm font-semibold" />
+          className="!w-36 shrink-0 !py-2 text-sm font-semibold" />
         <Btn onClick={() => void saveDesign()} disabled={saveState === 'saving'}>
           <Save size={16} />{saveState === 'saving' ? t.saving : t.saveDesign}
         </Btn>
-        {saveState === 'saved' && <span className="w-full whitespace-nowrap text-xs font-bold text-green-700 sm:w-auto">✓ {t.savedDesign}</span>}
-        {saveState === 'local' && <span className="w-full whitespace-nowrap text-xs font-bold text-green-700 sm:w-auto">✓ {t.savedOnDevice}</span>}
-        {saveState === 'error' && <span className="w-full text-xs font-bold text-red-600 sm:w-auto">{t.saveFailed}</span>}
-       </div>
-       <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1" dir="ltr">
+        {saveState === 'saved' && <span className="shrink-0 whitespace-nowrap text-xs font-bold text-green-700">✓ {t.savedDesign}</span>}
+        {saveState === 'local' && <span className="shrink-0 whitespace-nowrap text-xs font-bold text-green-700">✓ {t.savedOnDevice}</span>}
+        {saveState === 'error' && <span className="shrink-0 whitespace-nowrap text-xs font-bold text-red-600">{t.saveFailed}</span>}
         <button type="button" className={toolBtn} aria-label={t.zoomOut}
           onClick={() => setZoom((z) => Math.max(0.6, Math.round((z - 0.25) * 100) / 100))}>
           <ZoomOut size={16} />{t.zoomOut}
@@ -1861,8 +1876,6 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.25) * 100) / 100))}>
           <ZoomIn size={16} />{t.zoomIn}
         </button>
-       </div>
-       <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1" dir="ltr">
         <Btn variant={palette === 'shapes' ? 'primary' : 'soft'}
           onClick={() => setPalette(palette === 'shapes' ? null : 'shapes')}>
           <Shapes size={16} />{t.shapes}
@@ -1882,8 +1895,11 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
         <button type="button" className={`${toolBtn} ${showGuides ? '!bg-green-700 !text-white' : ''}`}
           onClick={() => setShowGuides(!showGuides)}><Move size={16} />{t.alignGuides}</button>
        </div>
-       {palette === 'shapes' && (
-        <div className="flex flex-wrap gap-1.5">
+       </>)}
+       {showTools && palette === 'shapes' && (
+        <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1" dir="ltr">
+          <button type="button" className={toolBtn} aria-label={t.close}
+            onClick={() => setPalette(null)}><X size={17} />{t.close}</button>
           {SHAPE_ORDER.map((shape) => (
             <button key={shape} type="button" className={toolBtn}
               onClick={() => addShape(shape)}>
@@ -1896,19 +1912,21 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           ))}
         </div>
        )}
-       {palette === 'stickers' && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-1.5">
+       {showTools && palette === 'stickers' && (
+        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1" dir="ltr">
+          <button type="button" className={toolBtn} aria-label={t.close}
+            onClick={() => setPalette(null)}><X size={17} />{t.close}</button>
+          <div className="flex flex-nowrap gap-1.5">
             {STICKER_CATS.map((cat, i) => (
               <button key={cat.key} type="button"
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-bold shadow-sm ${stickerCat === i ? 'bg-green-700 text-white' : 'bg-white text-slate-700'}`}
+                className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-bold shadow-sm ${stickerCat === i ? 'bg-green-700 text-white' : 'bg-white text-slate-700'}`}
                 onClick={() => setStickerCat(i)}>{t[cat.key]}</button>
             ))}
           </div>
-          <div className="flex flex-wrap gap-1.5" dir="ltr">
+          <div className="flex flex-nowrap gap-1.5" dir="ltr">
           {STICKER_CATS[stickerCat].items.map((sticker) => (
             <button key={sticker} type="button" aria-label={sticker}
-              className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-2xl shadow-sm active:bg-green-50"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white text-2xl shadow-sm active:bg-green-50"
               onClick={() => addSticker(sticker)}>
               {sticker}
             </button>
@@ -1916,7 +1934,6 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
        )}
-       </>)}
       </div>
 
       {/* Canvas viewport: whole page fits at zoom 1; zoomed = scroll/pan,
@@ -1932,13 +1949,16 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           e.preventDefault();
           setZoom((z) => Math.min(3, Math.max(0.6, z * Math.exp(-e.deltaY * 0.01))));
         }}
-        className={`w-full scroll-mt-[190px] overflow-auto rounded-xl bg-slate-200/60 transition-[height] lg:scroll-mt-28 ${
+        className={`w-full scroll-mt-[150px] overflow-auto rounded-xl bg-slate-200/60 lg:scroll-mt-28 ${
           fullScreen
-            ? (selected ? (toolPanel ? 'h-[34dvh]' : 'h-[46dvh]') : 'h-[62dvh]')
-            : (selected ? (toolPanel ? 'h-[30dvh]' : 'h-[42dvh]') : 'h-[54dvh]')}`}>
-       <div className="flex min-h-full min-w-full items-center justify-center p-1">
+            ? (selected ? (toolPanel ? 'h-[40dvh]' : 'h-[50dvh]') : 'h-[64dvh]')
+            : (selected ? (toolPanel ? 'h-[38dvh]' : 'h-[46dvh]') : 'h-[56dvh]')}`}>
+       {/* m-auto on the page = safe centring: when the page is taller than
+           the viewport (zoom/stale size) its top stays reachable instead
+           of being clipped above the scroll origin. */}
+       <div className="flex min-h-full min-w-full p-1">
       <div ref={wrapRef} dir="ltr"
-        className="relative shrink-0 select-none overflow-hidden shadow-md"
+        className="relative m-auto shrink-0 select-none overflow-hidden shadow-md"
         style={{ width: page.w * scale, height: page.h * scale }}
         onPointerDown={() => setSelectedId(null)}
         onPointerMove={onDragMove}
@@ -2115,6 +2135,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                     textDecoration: el.underline ? 'underline' : 'none',
                     letterSpacing: (el.letterSpacing ?? 0) * scale,
                     backgroundColor: el.bgColor, padding: el.bgColor ? `${6 * scale}px ${14 * scale}px` : undefined,
+                    paddingTop: (textTopPad(el) + (el.bgColor ? 6 : 0)) * scale,
                     textShadow: el.shadow
                       ? `${el.fontSize * scale * 0.03}px ${el.fontSize * scale * 0.07}px ${el.fontSize * scale * 0.14}px rgba(0,0,0,0.45)`
                       : undefined,
@@ -2152,9 +2173,9 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       {/* Selected element controls: one-row bottom bar (never covers the
           canvas); group buttons open one small panel above the bar. */}
       {selected && (
-        <div className="fixed inset-x-0 bottom-[92px] z-40 mx-auto w-full max-w-3xl px-2" dir="ltr">
+        <div className="fixed inset-x-0 bottom-16 z-40 mx-auto w-full max-w-3xl px-2" dir="ltr">
           {toolPanel && (
-            <div className="mb-2 max-h-[30dvh] overflow-x-hidden overflow-y-auto rounded-2xl bg-white/95 p-3 pb-4 shadow-xl backdrop-blur">
+            <div className="mb-2 max-h-[40dvh] overflow-x-hidden overflow-y-auto rounded-2xl bg-white/95 p-2.5 shadow-xl backdrop-blur">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-bold text-green-900">{panelLabel}</span>
                 <button type="button" aria-label={t.close}
@@ -2181,7 +2202,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
               )}
 
               {toolPanel === 'size' && (
-                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-2 gap-2">
                   {(selected.kind === 'text' || selected.kind === 'table') && (
                     <div>
                       <label className="!text-sm !text-green-900">{t.fontSize}</label>
@@ -2189,7 +2210,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                         <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
                           onClick={() => patchEl(selected.id, { fontSize: Math.max(14, Math.round(selected.fontSize) - 1) })}>−</button>
                         <input type="number" min={14} max={220} step={1} value={Math.round(selected.fontSize)}
-                          className="!w-24 text-center text-lg font-bold" aria-label={t.fontSize}
+                          className="!w-16 shrink-0 !bg-white text-center text-lg font-bold !text-slate-900" aria-label={t.fontSize}
                           onChange={(e) => { const v = Number(e.target.value); if (v >= 14 && v <= 220) livePatchEl(selected.id, { fontSize: v }); }}
                           onBlur={endBurst} />
                         <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
@@ -2199,15 +2220,16 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                         className="h-10 w-full !p-0 accent-green-700"
                         onChange={(e) => livePatchEl(selected.id, { fontSize: Number(e.target.value) })}
                         onPointerUp={endBurst} onBlur={endBurst} />
-                      <div className="flex flex-wrap gap-1.5 pb-1" dir="ltr">
+                      <div className="grid grid-cols-5 gap-1 pb-1" dir="ltr">
                         {[16, 20, 24, 28, 32, 40, 52, 64, 80, 100, 130, 170, 220].map((s) => (
                           <button key={s} type="button"
-                            className={`h-11 min-w-11 shrink-0 rounded-lg px-2 text-base font-bold ${Math.round(selected.fontSize) === s ? 'bg-green-700 text-white' : 'bg-green-50 text-green-900'}`}
+                            className={`h-9 min-w-0 rounded-lg px-0 text-sm font-bold ${Math.round(selected.fontSize) === s ? 'bg-green-700 text-white' : 'bg-green-50 text-green-900'}`}
                             onClick={() => patchEl(selected.id, { fontSize: s })}>{s}</button>
                         ))}
                       </div>
                     </div>
                   )}
+                  <div className="min-w-0 space-y-2">
                   {selected.kind === 'text' && (
                     <div>
                       <label className="!text-sm !text-green-900">{t.lineSpacing} %</label>
@@ -2215,7 +2237,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                         <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
                           onClick={() => patchEl(selected.id, { lineSpacing: Math.max(0.7, Math.round((selected.lineSpacing ?? 1) * 100 - 5) / 100) })}>−</button>
                         <input type="number" min={70} max={160} step={5} value={Math.round((selected.lineSpacing ?? 1) * 100)}
-                          className="!w-24 text-center text-lg font-bold" aria-label={t.lineSpacing}
+                          className="!w-16 shrink-0 !bg-white text-center text-lg font-bold !text-slate-900" aria-label={t.lineSpacing}
                           onChange={(e) => { const v = Number(e.target.value); if (v >= 70 && v <= 160) livePatchEl(selected.id, { lineSpacing: v / 100 }); }}
                           onBlur={endBurst} />
                         <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
@@ -2234,7 +2256,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                       <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
                         onClick={() => patchEl(selected.id, { opacity: Math.max(0.1, Math.round(selected.opacity * 100 - 5) / 100) })}>−</button>
                       <input type="number" min={10} max={100} step={5} value={Math.round(selected.opacity * 100)}
-                        className="!w-24 text-center text-lg font-bold" aria-label={t.opacity}
+                        className="!w-16 shrink-0 !bg-white text-center text-lg font-bold !text-slate-900" aria-label={t.opacity}
                         onChange={(e) => { const v = Number(e.target.value); if (v >= 10 && v <= 100) livePatchEl(selected.id, { opacity: v / 100 }); }}
                         onBlur={endBurst} />
                       <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
@@ -2244,6 +2266,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                       className="h-10 w-full !p-0 accent-green-700"
                       onChange={(e) => livePatchEl(selected.id, { opacity: Number(e.target.value) / 100 })}
                       onPointerUp={endBurst} onBlur={endBurst} />
+                  </div>
                   </div>
                 </div>
               )}
