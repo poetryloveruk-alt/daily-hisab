@@ -36,6 +36,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
   const [discount, setDiscount] = useState('0'); const [taxPercent, setTaxPercent] = useState('0');
   const [notes, setNotes] = useState('');
   const [drafts, setDrafts] = useState<ItemDraft[]>([{ description: '', qty: '1', unit_price: '' }]);
+  const [formError, setFormError] = useState('');
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -79,6 +80,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
   };
 
   const open = (row: Invoice | null) => {
+    setFormError('');
     setEditing(row);
     setCustomer(row?.customer_name ?? ''); setPhone(row?.phone ?? '');
     setInvDate(row?.invoice_date ?? todayISO()); setDueDate(row?.due_date ?? '');
@@ -96,6 +98,8 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
   const save = (e: FormEvent) => {
     e.preventDefault();
     const clean = drafts.filter((d) => d.description.trim() || num(d.unit_price) > 0);
+    if (!clean.some((d) => num(d.unit_price) > 0)) { setFormError(t.invoiceAmountRequired); return; }
+    setFormError('');
     run(async () => {
       if (!supabase) return;
       const payload = {
@@ -269,6 +273,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
             <div className="flex justify-between rounded-xl bg-green-50 px-3 py-2 text-sm font-bold text-green-900">
               <span>{t.grandTotal}</span><span>{money(draftTotal, currency)}</span>
             </div>
+            {formError && <ErrorBox message={formError} />}
             <div className="flex gap-2"><Btn type="submit" disabled={busy}>{t.save}</Btn><Btn variant="ghost" onClick={() => setModal(false)}>{t.cancel}</Btn></div>
           </form>
         </Modal>

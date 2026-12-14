@@ -255,7 +255,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
         {/* Mobile bottom navigation: first 4 + More sheet for the rest */}
         {moreOpen && (
           <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMoreOpen(false)}>
-            <div className="absolute inset-x-0 bottom-16 rounded-t-2xl bg-white p-4 shadow-xl"
+            <div className="absolute inset-x-2 bottom-32 rounded-2xl bg-white p-4 shadow-xl"
               onClick={(e) => e.stopPropagation()}>
               <div className="grid grid-cols-4 gap-1">
                 {nav.slice(4).map((n) => navButton(n, true))}
@@ -263,7 +263,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
             </div>
           </div>
         )}
-        <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-green-100 bg-white/95 backdrop-blur lg:hidden">
+        <nav className="fixed inset-x-2 bottom-14 z-40 flex rounded-2xl border border-green-100 bg-white/95 shadow-lg backdrop-blur lg:hidden">
           {nav.slice(0, 4).map((n) => navButton(n, true))}
           <button onClick={() => setMoreOpen((v) => !v)}
             className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold leading-tight ${nav.slice(4).some((n) => n.page === page) ? 'text-green-700' : 'text-slate-500'}`}>
