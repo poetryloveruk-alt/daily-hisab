@@ -41,6 +41,17 @@ export default function App() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [recovery, setRecovery] = useState(() =>
     window.location.hash.includes('type=recovery'));
+  // Public Urdu Designer: #urdu-designer (or ?designer) opens the designer
+  // directly with NO login gate, so anyone can create and download.
+  const isPublicDesigner = () =>
+    window.location.hash.includes('urdu-designer')
+    || new URLSearchParams(window.location.search).has('designer');
+  const [publicDesigner, setPublicDesigner] = useState(isPublicDesigner);
+  useEffect(() => {
+    const onHash = () => setPublicDesigner(isPublicDesigner());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   const t = dictionaries[lang];
 
@@ -93,6 +104,34 @@ export default function App() {
       refreshBadges();
     })();
   }, [session, refreshBadges, setLang]);
+
+  if (publicDesigner && !recovery) {
+    const publicCtx: Ctx = {
+      t, lang, setLang, currency: 'PKR', profile: null,
+      setProfile: () => undefined, userId: session?.user.id ?? '',
+      go: () => undefined, refreshBadges: () => undefined,
+    };
+    return (
+      <div dir={lang === 'ur' ? 'rtl' : 'ltr'} className="min-h-screen bg-green-50/60">
+        <header className="sticky top-0 z-40 flex items-center justify-between border-b border-green-100 bg-white/95 px-4 py-3 backdrop-blur">
+          <div className="flex items-center gap-2">
+            <img src="/logo.svg" alt="Daily Hisab logo" className="h-9 w-9 shrink-0 rounded-lg" />
+            <div className="whitespace-nowrap text-[15px] font-extrabold text-green-900">{t.urduDesigner}</div>
+          </div>
+          <div className="inline-flex shrink-0 overflow-hidden rounded-full border border-green-200 text-xs font-semibold">
+            <button onClick={() => setLang('ur')} className={`px-2.5 py-1 ${lang === 'ur' ? 'bg-green-700 text-white' : 'text-green-800'}`}>اردو</button>
+            <button onClick={() => setLang('en')} className={`px-2.5 py-1 ${lang === 'en' ? 'bg-green-700 text-white' : 'text-green-800'}`}>EN</button>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-6xl p-4 pb-16 sm:p-6">
+          <UrduDesigner ctx={publicCtx} />
+          <footer className="mt-10 border-t border-green-100 pt-4 text-center text-xs text-slate-400">
+            Daily Hisab — Your Money. Your Records. One Place. · by <span className="font-bold text-green-800">Muhammad Adeel Ubaid</span>
+          </footer>
+        </main>
+      </div>
+    );
+  }
 
   if (!isSupabaseConfigured) {
     return (
