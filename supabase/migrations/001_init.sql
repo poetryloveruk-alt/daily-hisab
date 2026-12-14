@@ -229,3 +229,11 @@ create policy photos_update_own on storage.objects for update
 drop policy if exists photos_delete_own on storage.objects;
 create policy photos_delete_own on storage.objects for delete
   using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ============ grants (RLS still restricts rows to the owner) ============
+grant select, insert, update, delete on
+  public.profiles, public.committees, public.committee_members,
+  public.committee_payments, public.committee_draws, public.customers,
+  public.udhaar_transactions, public.cashbook_entries, public.expenses,
+  public.reminders
+to authenticated;
