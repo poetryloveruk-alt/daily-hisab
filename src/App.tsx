@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
-  BellRing, HandCoins, LayoutDashboard, LogOut,
-  Settings as SettingsIcon, Users, Wallet, ReceiptText,
+  BellRing, Boxes, Building2, ContactRound, FileText, HandCoins, Landmark,
+  LayoutDashboard, LayoutGrid, LogOut, Settings as SettingsIcon, Store,
+  Users, Wallet, ReceiptText, Zap,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { dictionaries } from './lib/i18n';
@@ -17,6 +18,13 @@ import CashBook from './pages/CashBook';
 import Expenses from './pages/Expenses';
 import Reminders from './pages/Reminders';
 import Settings from './pages/Settings';
+import Shop from './pages/Shop';
+import Stock from './pages/Stock';
+import Invoices from './pages/Invoices';
+import Loans from './pages/Loans';
+import Rent from './pages/Rent';
+import Bills from './pages/Bills';
+import Crm from './pages/Crm';
 import { Loading } from './components/ui';
 
 export default function App() {
@@ -27,6 +35,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [page, setPage] = useState<Page>('dashboard');
   const [badge, setBadge] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const t = dictionaries[lang];
 
@@ -110,7 +119,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
     currency: profile?.currency || 'PKR',
     profile, setProfile,
     userId: session.user.id,
-    go: setPage,
+    go: (p: Page) => { setPage(p); setMoreOpen(false); },
     refreshBadges,
   };
 
@@ -121,17 +130,24 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
     { page: 'cashbook', label: t.cashbook, icon: Wallet },
     { page: 'expenses', label: t.expenses, icon: ReceiptText },
     { page: 'reminders', label: t.reminders, icon: BellRing },
+    { page: 'shop', label: t.shop, icon: Store },
+    { page: 'stock', label: t.stock, icon: Boxes },
+    { page: 'invoices', label: t.invoices, icon: FileText },
+    { page: 'loans', label: t.loans, icon: Landmark },
+    { page: 'rent', label: t.rent, icon: Building2 },
+    { page: 'bills', label: t.bills, icon: Zap },
+    { page: 'crm', label: t.crm, icon: ContactRound },
     { page: 'settings', label: t.settings, icon: SettingsIcon },
   ];
   const pageTitle = nav.find((n) => n.page === page)?.label ?? '';
 
   const navButton = (n: (typeof nav)[number], mobile: boolean) => (
-    <button key={n.page} onClick={() => setPage(n.page)}
+    <button key={n.page} onClick={() => { setPage(n.page); setMoreOpen(false); }}
       className={mobile
-        ? `relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${page === n.page ? 'text-green-700' : 'text-slate-500'}`
+        ? `relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold leading-tight ${page === n.page ? 'text-green-700' : 'text-slate-500'}`
         : `relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${page === n.page ? 'bg-green-700 text-white shadow-sm' : 'text-slate-600 hover:bg-green-50'}`}>
       <n.icon size={mobile ? 21 : 19} />
-      <span>{n.label}</span>
+      <span className={mobile ? 'max-w-full truncate whitespace-nowrap' : ''}>{n.label}</span>
       {n.page === 'reminders' && badge > 0 && (
         <span className={`absolute flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white ${mobile ? 'top-0.5 ltr:right-1/4 rtl:left-1/4' : 'ltr:right-3 rtl:left-3'}`}>
           {badge}
@@ -151,7 +167,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
             <div className="text-[11px] leading-tight text-slate-500">{t.tagline}</div>
           </div>
         </div>
-        <nav className="space-y-1">{nav.map((n) => navButton(n, false))}</nav>
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto pe-1">{nav.map((n) => navButton(n, false))}</nav>
         <div className="mt-auto space-y-3 border-t border-slate-100 pt-4">
           <p className="px-1 text-[11px] text-slate-400">Daily Hisab by <span className="font-bold text-green-800">Muhammad Adeel Ubaid</span></p>
           <div className="px-1 text-sm">
@@ -187,7 +203,24 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl p-4 pb-24 sm:p-6 lg:pb-8">
+        {/* Mobile section bar: all sections, horizontally scrollable, under the header */}
+        <div className="flex gap-2 overflow-x-auto border-b border-green-100 bg-white/95 px-3 py-2 backdrop-blur lg:hidden"
+          style={{ scrollbarWidth: 'none' }}>
+          {nav.map((n) => (
+            <button key={n.page} onClick={() => { setPage(n.page); setMoreOpen(false); }}
+              className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${page === n.page ? 'bg-green-700 text-white shadow-sm' : 'bg-green-50 text-green-900'}`}>
+              <n.icon size={15} />
+              <span>{n.label}</span>
+              {n.page === 'reminders' && badge > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                  {badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <main className="mx-auto w-full max-w-6xl p-4 pb-32 sm:p-6 lg:pb-8">
           <h1 className="mb-4 text-xl font-extrabold text-slate-800">{pageTitle}</h1>
           {page === 'dashboard' && <Dashboard ctx={ctx} />}
           {page === 'committees' && <Committees ctx={ctx} />}
@@ -195,15 +228,42 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
           {page === 'cashbook' && <CashBook ctx={ctx} />}
           {page === 'expenses' && <Expenses ctx={ctx} />}
           {page === 'reminders' && <Reminders ctx={ctx} />}
+          {page === 'shop' && <Shop ctx={ctx} />}
+          {page === 'stock' && <Stock ctx={ctx} />}
+          {page === 'invoices' && <Invoices ctx={ctx} />}
+          {page === 'loans' && <Loans ctx={ctx} />}
+          {page === 'rent' && <Rent ctx={ctx} />}
+          {page === 'bills' && <Bills ctx={ctx} />}
+          {page === 'crm' && <Crm ctx={ctx} />}
           {page === 'settings' && <Settings ctx={ctx} />}
           <footer className="mt-10 border-t border-green-100 pt-4 text-center text-xs text-slate-400">
             Daily Hisab — Your Money. Your Records. One Place. · by <span className="font-bold text-green-800">Muhammad Adeel Ubaid</span>
           </footer>
         </main>
 
-        {/* Mobile bottom navigation */}
+        {/* Mobile bottom navigation: first 4 + More sheet for the rest */}
+        {moreOpen && (
+          <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMoreOpen(false)}>
+            <div className="absolute inset-x-0 bottom-16 rounded-t-2xl bg-white p-4 shadow-xl"
+              onClick={(e) => e.stopPropagation()}>
+              <div className="grid grid-cols-4 gap-1">
+                {nav.slice(4).map((n) => navButton(n, true))}
+              </div>
+            </div>
+          </div>
+        )}
         <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-green-100 bg-white/95 backdrop-blur lg:hidden">
-          {nav.map((n) => navButton(n, true))}
+          {nav.slice(0, 4).map((n) => navButton(n, true))}
+          <button onClick={() => setMoreOpen((v) => !v)}
+            className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold leading-tight ${nav.slice(4).some((n) => n.page === page) ? 'text-green-700' : 'text-slate-500'}`}>
+            <LayoutGrid size={21} />
+            <span className="max-w-full truncate whitespace-nowrap">{t.more}</span>
+            {badge > 0 && (
+              <span className="absolute top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white ltr:right-1/4 rtl:left-1/4">
+                {badge}
+              </span>
+            )}
+          </button>
         </nav>
       </div>
     </div>

@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, BellRing, HandCoins, Users, Wallet } from 'lucide-react';
+import {
+  ArrowDownCircle, ArrowUpCircle, BellRing, Boxes, Building2, ContactRound, FileText,
+  HandCoins, Landmark, ReceiptText, Settings as SettingsIcon, Store, Users, Wallet, Zap,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { currentMonthKey, fmtDate, isOverdue, isToday, money, todayISO } from '../lib/format';
-import type { CashbookEntry, Expense, Reminder, UdhaarTransaction } from '../types';
+import type { CashbookEntry, Expense, Invoice, InvoiceItem, Page, Product, Reminder, UdhaarTransaction } from '../types';
+import { invoiceTotals } from './Invoices';
 import { Badge, Card, Empty, ErrorBox, Loading } from '../components/ui';
 
 interface Activity { id: string; label: string; date: string; amount: number; positive: boolean }
@@ -19,6 +23,8 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [overdueUdhaar, setOverdueUdhaar] = useState<(UdhaarTransaction & { customerName: string })[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [lowStock, setLowStock] = useState(0);
+  const [unpaidInvoices, setUnpaidInvoices] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -64,6 +70,24 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           })),
         ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
         setActivity(acts);
+
+        // Phase 2 cards — tolerant if 002_phase2.sql has not run yet.
+        try {
+          const [pr, inv, it] = await Promise.all([
+            supabase.from('products').select('stock_qty,low_stock_alert'),
+            supabase.from('invoices').select('*').in('status', ['unpaid', 'overdue']),
+            supabase.from('invoice_items').select('*'),
+          ]);
+          if (!pr.error) {
+            setLowStock(((pr.data ?? []) as Pick<Product, 'stock_qty' | 'low_stock_alert'>[])
+              .filter((x) => Number(x.stock_qty) <= Number(x.low_stock_alert)).length);
+          }
+          if (!inv.error && !it.error) {
+            const allItems = (it.data ?? []) as InvoiceItem[];
+            setUnpaidInvoices(((inv.data ?? []) as Invoice[]).reduce(
+              (sum, i) => sum + invoiceTotals(i, allItems.filter((x) => x.invoice_id === i.id)).total, 0));
+          }
+        } catch { /* Phase 2 tables not installed yet */ }
       } catch (err) {
         setError(err instanceof Error ? err.message : t.error);
       } finally {
@@ -83,11 +107,47 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
     { label: t.monthExpenses, value: money(monthExp, currency), icon: ArrowDownCircle, page: 'expenses' as const },
     { label: t.activeCommittees, value: String(committees), icon: Users, page: 'committees' as const },
     { label: t.pendingReminders, value: String(reminders.length), icon: BellRing, page: 'reminders' as const },
+    { label: t.lowStockItems, value: String(lowStock), icon: Boxes, page: 'stock' as const },
+    { label: t.unpaidInvoices, value: money(unpaidInvoices, currency), icon: FileText, page: 'invoices' as const },
+  ];
+
+  const sections: { page: Page; label: string; icon: typeof Users }[] = [
+    { page: 'committees', label: t.committees, icon: Users },
+    { page: 'udhaar', label: t.udhaar, icon: HandCoins },
+    { page: 'cashbook', label: t.cashbook, icon: Wallet },
+    { page: 'expenses', label: t.expenses, icon: ReceiptText },
+    { page: 'reminders', label: t.reminders, icon: BellRing },
+    { page: 'shop', label: t.shop, icon: Store },
+    { page: 'stock', label: t.stock, icon: Boxes },
+    { page: 'invoices', label: t.invoices, icon: FileText },
+    { page: 'loans', label: t.loans, icon: Landmark },
+    { page: 'rent', label: t.rent, icon: Building2 },
+    { page: 'bills', label: t.bills, icon: Zap },
+    { page: 'crm', label: t.crm, icon: ContactRound },
+    { page: 'settings', label: t.settings, icon: SettingsIcon },
   ];
 
   return (
     <div className="space-y-4">
       {error && <ErrorBox message={error} />}
+      {/* All sections at the top — tap a card to open that section */}
+      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
+        {sections.map((sec) => (
+          <button key={sec.page} onClick={() => ctx.go(sec.page)} className="text-center">
+            <Card className="flex h-full min-h-24 flex-col items-center justify-center gap-2 !p-3 transition hover:border-green-300 hover:shadow">
+              <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-green-100 text-green-800">
+                <sec.icon size={22} />
+                {sec.page === 'reminders' && reminders.length > 0 && (
+                  <span className="absolute -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white ltr:-right-1.5 rtl:-left-1.5">
+                    {reminders.length}
+                  </span>
+                )}
+              </span>
+              <span className="text-xs font-bold leading-tight text-slate-700">{sec.label}</span>
+            </Card>
+          </button>
+        ))}
+      </div>
       {(overdueCount > 0 || todayCount > 0) && (
         <button onClick={() => ctx.go('reminders')}
           className="flex w-full items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-start text-sm font-semibold text-amber-800">
@@ -96,7 +156,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           {todayCount > 0 && <span>{t.dueToday}: {todayCount}</span>}
         </button>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         {cards.map((c) => (
           <button key={c.label} onClick={() => ctx.go(c.page)} className="text-start">
             <Card className="h-full transition hover:border-green-300 hover:shadow">

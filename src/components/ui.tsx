@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Loader2, Printer, Share2, User, X } from 'lucide-react';
 import { photoSignedUrl } from '../lib/supabase';
 import type { Dict } from '../lib/i18n';
 import type { Method, ReceiptData } from '../types';
 
 export function Btn(props: {
-  children: ReactNode; onClick?: () => void; type?: 'button' | 'submit';
+  children: ReactNode; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; type?: 'button' | 'submit';
   variant?: 'primary' | 'ghost' | 'danger' | 'soft'; disabled?: boolean; className?: string;
 }) {
   const base = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:opacity-50';
@@ -111,6 +111,7 @@ export function ReceiptModal({ t, receipt, onClose }: { t: Dict; receipt: Receip
     <Modal title={t.receipt} onClose={onClose}>
       <div id="receipt-print" className="mx-auto max-w-sm rounded-xl border border-green-200 bg-white p-5">
         <div className="text-center">
+          <img src="/logo.svg" alt="Daily Hisab logo" className="mx-auto mb-2 h-12 w-12 rounded-xl" />
           <div className="text-xl font-extrabold text-green-800">Daily Hisab</div>
           <div className="text-xs text-slate-500">Your Money. Your Records. One Place.</div>
           <div className="mt-2 font-bold">{receipt.title}</div>
@@ -127,7 +128,9 @@ export function ReceiptModal({ t, receipt, onClose }: { t: Dict; receipt: Receip
         <div className="flex justify-between text-base font-extrabold text-green-800">
           <span>{t.amount}</span><span>{receipt.amount}</span>
         </div>
-        <p className="mt-4 text-center text-xs text-slate-500">{receipt.footer ?? t.thankYou}</p>
+        <p className="mt-4 text-center text-xs text-slate-500">
+          {receipt.footer ?? t.thankYou}<br />Daily Hisab by <b>Muhammad Adeel Ubaid</b>
+        </p>
       </div>
       <div className="no-print mt-4 flex justify-center gap-2">
         <Btn onClick={() => window.print()}><Printer size={16} />{t.print}</Btn>

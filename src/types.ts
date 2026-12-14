@@ -1,4 +1,4 @@
-// Types mirror supabase/migrations/001_init.sql exactly.
+// Types mirror supabase/migrations/001_init.sql and 002_phase2.sql exactly.
 export type Lang = 'ur' | 'en';
 export type Method = 'cash' | 'jazzcash' | 'easypaisa' | 'bank' | 'other';
 
@@ -126,7 +126,8 @@ export interface Reminder {
 
 export type Page =
   | 'dashboard' | 'committees' | 'udhaar' | 'cashbook'
-  | 'expenses' | 'reminders' | 'settings';
+  | 'expenses' | 'reminders' | 'settings'
+  | 'shop' | 'stock' | 'invoices' | 'loans' | 'rent' | 'bills' | 'crm';
 
 export interface ReceiptData {
   title: string;
@@ -135,4 +136,170 @@ export interface ReceiptData {
   footer?: string;
   phone?: string;
   shareText: string;
+}
+
+// ---- Phase 2 (002_phase2.sql) ----
+
+export interface Shop {
+  id: string;
+  owner_id: string;
+  name: string;
+  phone: string;
+  address: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface ShopSale {
+  id: string;
+  owner_id: string;
+  shop_id: string;
+  sale_date: string;
+  amount: number;
+  method: Method;
+  notes: string;
+  created_at: string;
+}
+
+export interface Product {
+  id: string;
+  owner_id: string;
+  name: string;
+  sku: string;
+  category: string;
+  purchase_price: number;
+  sale_price: number;
+  stock_qty: number;
+  low_stock_alert: number;
+  unit: string;
+  photo_url: string | null;
+  created_at: string;
+}
+
+export interface StockMovement {
+  id: string;
+  owner_id: string;
+  product_id: string;
+  type: 'in' | 'out';
+  qty: number;
+  movement_date: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface Invoice {
+  id: string;
+  owner_id: string;
+  customer_name: string;
+  phone: string;
+  invoice_date: string;
+  due_date: string | null;
+  status: 'draft' | 'paid' | 'unpaid' | 'overdue';
+  discount: number;
+  tax_percent: number;
+  notes: string;
+  created_at: string;
+}
+
+export interface InvoiceItem {
+  id: string;
+  owner_id: string;
+  invoice_id: string;
+  description: string;
+  qty: number;
+  unit_price: number;
+  created_at: string;
+}
+
+export interface Loan {
+  id: string;
+  owner_id: string;
+  person_name: string;
+  phone: string;
+  direction: 'taken' | 'given';
+  principal: number;
+  start_date: string;
+  installment_amount: number;
+  total_installments: number;
+  due_day: number;
+  status: 'active' | 'completed';
+  notes: string;
+  created_at: string;
+}
+
+export interface LoanPayment {
+  id: string;
+  owner_id: string;
+  loan_id: string;
+  amount: number;
+  paid_date: string;
+  method: Method;
+  notes: string;
+  created_at: string;
+}
+
+export interface Rent {
+  id: string;
+  owner_id: string;
+  tenant_name: string;
+  phone: string;
+  property_name: string;
+  address: string;
+  monthly_rent: number;
+  due_day: number;
+  start_date: string;
+  status: 'active' | 'vacated';
+  notes: string;
+  created_at: string;
+}
+
+export interface RentPayment {
+  id: string;
+  owner_id: string;
+  rent_id: string;
+  month_key: string; // YYYY-MM
+  amount: number;
+  paid_date: string;
+  method: Method;
+  notes: string;
+  created_at: string;
+}
+
+export interface BillEntry {
+  id: string;
+  owner_id: string;
+  bill_type: 'electricity' | 'gas' | 'water' | 'internet' | 'mobile' | 'other';
+  provider: string;
+  consumer_name: string;
+  consumer_number: string;
+  bill_amount: number;
+  commission: number;
+  entry_date: string;
+  status: 'pending' | 'paid';
+  notes: string;
+  created_at: string;
+}
+
+export interface CrmContact {
+  id: string;
+  owner_id: string;
+  name: string;
+  phone: string;
+  email: string;
+  company: string;
+  category: 'customer' | 'supplier' | 'lead' | 'other';
+  address: string;
+  notes: string;
+  photo_url: string | null;
+  created_at: string;
+}
+
+export interface CrmFollowup {
+  id: string;
+  owner_id: string;
+  contact_id: string;
+  followup_date: string;
+  note: string;
+  status: 'pending' | 'done';
+  created_at: string;
 }
