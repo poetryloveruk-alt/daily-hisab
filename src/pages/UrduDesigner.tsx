@@ -1253,6 +1253,13 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                         className="h-10 w-full !p-0 accent-green-700"
                         onChange={(e) => livePatchEl(selected.id, { fontSize: Number(e.target.value) })}
                         onPointerUp={endBurst} onBlur={endBurst} />
+                      <div className="flex gap-1.5 overflow-x-auto pb-1" dir="ltr">
+                        {[16, 20, 24, 28, 32, 40, 52, 64, 80, 100, 130, 170, 220].map((s) => (
+                          <button key={s} type="button"
+                            className={`h-11 min-w-11 shrink-0 rounded-lg px-2 text-base font-bold ${Math.round(selected.fontSize) === s ? 'bg-green-700 text-white' : 'bg-green-50 text-green-900'}`}
+                            onClick={() => patchEl(selected.id, { fontSize: s })}>{s}</button>
+                        ))}
+                      </div>
                     </div>
                   )}
                   {selected.kind === 'text' && (
