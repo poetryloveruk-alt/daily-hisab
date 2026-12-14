@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
-import { Loader2, Printer, Share2, User, X } from 'lucide-react';
+import { Bluetooth, Loader2, Printer, Share2, User, X } from 'lucide-react';
 import { photoSignedUrl } from '../lib/supabase';
+import { BluetoothPrintError, printReceiptViaBluetooth } from '../lib/bluetoothPrint';
 import type { Dict } from '../lib/i18n';
 import type { Method, ReceiptData } from '../types';
 
@@ -141,6 +142,50 @@ export function printWithSize(size: PrintSize) {
   window.print();
 }
 
+/**
+ * Direct Bluetooth thermal printing for the open #receipt-print slip.
+ * Returns the button state/handler plus a status note to show under the
+ * buttons. Cancelling the printer picker is a quiet no-op, not an error.
+ */
+export function useBluetoothPrint(t: Dict): {
+  busy: boolean; print: () => void; reset: () => void; note: ReactNode;
+} {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'unsupported' | 'failed'>('idle');
+  const print = () => {
+    if (state === 'busy') return;
+    setState('busy');
+    printReceiptViaBluetooth()
+      .then(() => setState('done'))
+      .catch((err: unknown) => {
+        if (err instanceof BluetoothPrintError && err.kind === 'cancelled') setState('idle');
+        else if (err instanceof BluetoothPrintError && err.kind === 'unsupported') setState('unsupported');
+        else setState('failed');
+      });
+  };
+  const noteText = {
+    idle: '', busy: t.bluetoothPrinting, done: t.bluetoothDone,
+    unsupported: t.bluetoothUnsupported, failed: t.bluetoothFailed,
+  }[state];
+  const note = noteText ? (
+    <p aria-live="polite" className={`no-print mt-2 text-center text-xs ${
+      state === 'done' ? 'text-green-700' : state === 'busy' ? 'text-slate-500' : 'text-red-600'}`}>
+      {noteText}
+    </p>
+  ) : null;
+  return { busy: state === 'busy', print, reset: () => setState('idle'), note };
+}
+
+export function BluetoothPrintButton({ t, busy, onClick }: {
+  t: Dict; busy: boolean; onClick: () => void;
+}) {
+  return (
+    <Btn variant="soft" disabled={busy} onClick={onClick}>
+      {busy ? <Loader2 size={16} className="animate-spin" /> : <Bluetooth size={16} />}
+      {t.bluetoothPrint}
+    </Btn>
+  );
+}
+
 export function PrintSizeSelector({ t, size, setSize }: {
   t: Dict; size: PrintSize; setSize: (s: PrintSize) => void;
 }) {
@@ -165,6 +210,7 @@ export function PrintSizeSelector({ t, size, setSize }: {
 
 export function ReceiptModal({ t, receipt, onClose }: { t: Dict; receipt: ReceiptData; onClose: () => void }) {
   const [printSize, setPrintSize] = usePrintSize();
+  const bluetooth = useBluetoothPrint(t);
   const printedAt = new Date().toLocaleString(
     document.documentElement.lang === 'ur' ? 'ur-PK' : 'en-GB',
     { dateStyle: 'medium', timeStyle: 'short' });
@@ -205,11 +251,13 @@ export function ReceiptModal({ t, receipt, onClose }: { t: Dict; receipt: Receip
         </p>
       </div>
       <PrintSizeSelector t={t} size={printSize} setSize={setPrintSize} />
-      <div className="no-print mt-3 flex justify-center gap-2">
+      <div className="no-print mt-3 flex flex-wrap justify-center gap-2">
         <Btn onClick={() => printWithSize(printSize)}><Printer size={16} />{t.print}</Btn>
+        <BluetoothPrintButton t={t} busy={bluetooth.busy} onClick={bluetooth.print} />
         <Btn variant="soft" onClick={share}><Share2 size={16} />{t.share}</Btn>
         <Btn variant="ghost" onClick={onClose}>{t.close}</Btn>
       </div>
+      {bluetooth.note}
     </Modal>
   );
 }

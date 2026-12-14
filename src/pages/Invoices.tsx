@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, isOverdue, money, num, todayISO } from '../lib/format';
 import type { Invoice, InvoiceItem } from '../types';
-import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, PrintSizeSelector, printWithSize, usePrintSize } from '../components/ui';
+import { Badge, BluetoothPrintButton, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, PrintSizeSelector, printWithSize, useBluetoothPrint, usePrintSize } from '../components/ui';
 
 interface ItemDraft { description: string; qty: string; unit_price: string }
 
@@ -26,6 +26,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
   const [busy, setBusy] = useState(false);
   const [printInv, setPrintInv] = useState<Invoice | null>(null);
   const [printSize, setPrintSize] = usePrintSize();
+  const bluetooth = useBluetoothPrint(t);
 
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<Invoice | null>(null);
@@ -207,7 +208,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
                       {inv.status !== 'paid'
                         ? <Btn variant="soft" className="!px-2.5 !py-1.5" onClick={() => setInvStatus(inv, 'paid')}>{t.paid}</Btn>
                         : <Btn variant="ghost" className="!px-2.5 !py-1.5" onClick={() => setInvStatus(inv, 'unpaid')}>{t.unpaid}</Btn>}
-                      <button onClick={() => setPrintInv(inv)} className="text-green-700" aria-label={t.print}><Printer size={16} /></button>
+                      <button onClick={() => { bluetooth.reset(); setPrintInv(inv); }} className="text-green-700" aria-label={t.print}><Printer size={16} /></button>
                       <button onClick={() => shareInvoice(inv)} className="text-green-700" aria-label={t.share}><Share2 size={16} /></button>
                       <button onClick={() => open(inv)} className="text-slate-500" aria-label={t.edit}><Pencil size={15} /></button>
                       <button onClick={() => remove(inv)} className="text-red-500" aria-label={t.delete}><Trash2 size={15} /></button>
@@ -320,11 +321,13 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
               </p>
             </div>
             <PrintSizeSelector t={t} size={printSize} setSize={setPrintSize} />
-            <div className="no-print mt-3 flex justify-center gap-2">
+            <div className="no-print mt-3 flex flex-wrap justify-center gap-2">
               <Btn onClick={() => printWithSize(printSize)}><Printer size={16} />{t.print}</Btn>
+              <BluetoothPrintButton t={t} busy={bluetooth.busy} onClick={bluetooth.print} />
               <Btn variant="soft" onClick={() => shareInvoice(printInv)}><Share2 size={16} />{t.share}</Btn>
               <Btn variant="ghost" onClick={() => setPrintInv(null)}>{t.close}</Btn>
             </div>
+            {bluetooth.note}
           </Modal>
         );
       })()}
