@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { BookOpenCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Dict } from '../lib/i18n';
 import type { Lang } from '../types';
@@ -40,9 +39,7 @@ export default function Auth({ t, lang, setLang }: { t: Dict; lang: Lang; setLan
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-green-700 to-green-900 p-4">
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-green-700 text-white">
-            <BookOpenCheck size={30} />
-          </div>
+          <img src="/logo.svg" alt="Daily Hisab logo" className="mx-auto mb-3 h-16 w-16 rounded-2xl shadow" />
           <h1 className="text-2xl font-extrabold text-green-900">Daily Hisab</h1>
           <p className="mt-1 text-sm text-slate-500">{t.tagline}</p>
           <div className="mt-4 inline-flex overflow-hidden rounded-full border border-green-200 text-sm font-semibold">
@@ -72,6 +69,9 @@ export default function Auth({ t, lang, setLang }: { t: Dict; lang: Lang; setLan
           className="mt-4 w-full text-center text-sm font-semibold text-green-700 hover:underline">
           {mode === 'in' ? t.noAccount : t.haveAccount}
         </button>
+        <p className="mt-6 border-t border-slate-100 pt-4 text-center text-xs text-slate-400">
+          Daily Hisab by <span className="font-bold text-green-800">Muhammad Adeel Ubaid</span>
+        </p>
       </div>
     </div>
   );

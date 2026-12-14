@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
-  BellRing, BookOpenCheck, HandCoins, LayoutDashboard, LogOut,
+  BellRing, HandCoins, LayoutDashboard, LogOut,
   Settings as SettingsIcon, Users, Wallet, ReceiptText,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -82,9 +82,7 @@ export default function App() {
       <div dir={lang === 'ur' ? 'rtl' : 'ltr'} className="flex min-h-screen items-center justify-center bg-gradient-to-b from-green-700 to-green-900 p-4">
         <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
           <div className="mb-4 text-center">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-green-700 text-white">
-              <BookOpenCheck size={30} />
-            </div>
+            <img src="/logo.svg" alt="Daily Hisab logo" className="mx-auto mb-3 h-16 w-16 rounded-2xl shadow" />
             <h1 className="text-2xl font-extrabold text-green-900">Daily Hisab</h1>
             <p className="mt-1 text-sm text-slate-500">{t.tagline}</p>
           </div>
@@ -147,9 +145,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-green-100 bg-white p-4 lg:flex">
         <div className="mb-6 flex items-center gap-3 px-1">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-700 text-white">
-            <BookOpenCheck size={24} />
-          </div>
+          <img src="/logo.svg" alt="Daily Hisab logo" className="h-11 w-11 rounded-xl" />
           <div>
             <div className="font-extrabold leading-tight text-green-900">Daily Hisab</div>
             <div className="text-[11px] leading-tight text-slate-500">{t.tagline}</div>
@@ -157,6 +153,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
         </div>
         <nav className="space-y-1">{nav.map((n) => navButton(n, false))}</nav>
         <div className="mt-auto space-y-3 border-t border-slate-100 pt-4">
+          <p className="px-1 text-[11px] text-slate-400">Daily Hisab by <span className="font-bold text-green-800">Muhammad Adeel Ubaid</span></p>
           <div className="px-1 text-sm">
             <div className="truncate font-bold">{profile?.full_name || session.user.email}</div>
             <div className="truncate text-xs text-slate-400" dir="ltr">{session.user.email}</div>
@@ -178,9 +175,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
         {/* Mobile / tablet top bar */}
         <header className="sticky top-0 z-40 flex items-center justify-between border-b border-green-100 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-green-700 text-white">
-              <BookOpenCheck size={19} />
-            </div>
+            <img src="/logo.svg" alt="Daily Hisab logo" className="h-9 w-9 rounded-lg" />
             <div className="font-extrabold text-green-900">Daily Hisab</div>
           </div>
           <div className="flex items-center gap-3">
@@ -201,6 +196,9 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
           {page === 'expenses' && <Expenses ctx={ctx} />}
           {page === 'reminders' && <Reminders ctx={ctx} />}
           {page === 'settings' && <Settings ctx={ctx} />}
+          <footer className="mt-10 border-t border-green-100 pt-4 text-center text-xs text-slate-400">
+            Daily Hisab — Your Money. Your Records. One Place. · by <span className="font-bold text-green-800">Muhammad Adeel Ubaid</span>
+          </footer>
         </main>
 
         {/* Mobile bottom navigation */}
