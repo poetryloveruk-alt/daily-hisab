@@ -54,7 +54,7 @@ export default function Auth({ t, lang, setLang, recovery = false, onRecoveryDon
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-green-700 to-green-900 p-4">
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
         <div className="mb-6 text-center">
-          <img src="/logo.svg" alt="Daily Hisab logo" className="mx-auto mb-3 h-16 w-16 rounded-2xl shadow" />
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Daily Hisab logo" className="mx-auto mb-3 h-16 w-16 rounded-2xl shadow" />
           <h1 className="text-2xl font-extrabold text-green-900">Daily Hisab</h1>
           <p className="mt-1 text-sm text-slate-500">{t.tagline}</p>
           <div className="mt-4 inline-flex overflow-hidden rounded-full border border-green-200 text-sm font-semibold">

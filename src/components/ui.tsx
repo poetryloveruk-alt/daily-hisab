@@ -228,7 +228,7 @@ export function ReceiptModal({ t, receipt, onClose }: { t: Dict; receipt: Receip
     <Modal title={t.receipt} onClose={onClose}>
       <div id="receipt-print" className="mx-auto max-w-sm rounded-xl border border-green-200 bg-white p-5">
         <div className="text-center">
-          <img src="/logo.svg" alt="Daily Hisab logo" className="mx-auto mb-2 h-12 w-12 rounded-xl" />
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Daily Hisab logo" className="mx-auto mb-2 h-12 w-12 rounded-xl" />
           <div className="text-xl font-extrabold text-green-800">Daily Hisab</div>
           <div className="text-xs text-slate-500">Your Money. Your Records. One Place.</div>
           <div className="mt-2 font-bold">{receipt.title}</div>

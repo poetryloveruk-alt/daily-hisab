@@ -115,7 +115,7 @@ export default function App() {
       <div dir={lang === 'ur' ? 'rtl' : 'ltr'} className="min-h-screen bg-green-50/60">
         <header className="sticky top-0 z-40 flex items-center justify-between border-b border-green-100 bg-white/95 px-4 py-3 backdrop-blur">
           <div className="flex items-center gap-2">
-            <img src="/logo.svg" alt="Daily Hisab logo" className="h-9 w-9 shrink-0 rounded-lg" />
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Daily Hisab logo" className="h-9 w-9 shrink-0 rounded-lg" />
             <div className="whitespace-nowrap text-[15px] font-extrabold text-green-900">{t.urduDesigner}</div>
           </div>
           <div className="inline-flex shrink-0 overflow-hidden rounded-full border border-green-200 text-xs font-semibold">
@@ -138,7 +138,7 @@ export default function App() {
       <div dir={lang === 'ur' ? 'rtl' : 'ltr'} className="flex min-h-screen items-center justify-center bg-gradient-to-b from-green-700 to-green-900 p-4">
         <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
           <div className="mb-4 text-center">
-            <img src="/logo.svg" alt="Daily Hisab logo" className="mx-auto mb-3 h-16 w-16 rounded-2xl shadow" />
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Daily Hisab logo" className="mx-auto mb-3 h-16 w-16 rounded-2xl shadow" />
             <h1 className="text-2xl font-extrabold text-green-900">Daily Hisab</h1>
             <p className="mt-1 text-sm text-slate-500">{t.tagline}</p>
           </div>
@@ -211,7 +211,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-green-100 bg-white p-4 lg:flex">
         <div className="mb-6 flex items-center gap-3 px-1">
-          <img src="/logo.svg" alt="Daily Hisab logo" className="h-11 w-11 rounded-xl" />
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Daily Hisab logo" className="h-11 w-11 rounded-xl" />
           <div>
             <div className="font-extrabold leading-tight text-green-900">Daily Hisab</div>
             <div className="text-[11px] leading-tight text-slate-500">{t.tagline}</div>
@@ -241,7 +241,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
         {/* Mobile / tablet top bar */}
         <header className="sticky top-0 z-40 flex items-center justify-between border-b border-green-100 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="flex items-center gap-2">
-            <img src="/logo.svg" alt="Daily Hisab logo" className="h-9 w-9 shrink-0 rounded-lg" />
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Daily Hisab logo" className="h-9 w-9 shrink-0 rounded-lg" />
             <div className="whitespace-nowrap text-[15px] font-extrabold text-green-900">Daily Hisab</div>
           </div>
           <div className="flex items-center gap-2">

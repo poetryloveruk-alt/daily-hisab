@@ -1705,7 +1705,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     return (
       <div className="mx-auto max-w-3xl space-y-4 pb-28">
         <div className="flex items-center gap-3 rounded-3xl bg-gradient-to-l from-green-800 to-green-600 p-4 text-white shadow">
-          <img src="/logo.svg" alt="" className="h-14 w-14 rounded-2xl bg-white/90 p-1" />
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="h-14 w-14 rounded-2xl bg-white/90 p-1" />
           <div className="min-w-0">
             <h2 className="text-xl font-extrabold" style={{ fontFamily: NASTALIQ, lineHeight: 1.9 }}>{t.urduDesigner}</h2>
             <p className="text-xs text-green-100">{t.publicDesignerNote}</p>

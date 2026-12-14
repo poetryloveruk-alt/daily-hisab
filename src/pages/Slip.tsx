@@ -127,7 +127,7 @@ export default function Slip({ ctx }: { ctx: Ctx }) {
             Bluetooth raster printing (Urdu included) work unchanged. */}
         <div id="receipt-print" className="mx-auto max-w-sm rounded-xl border border-green-200 bg-white p-5">
           <div className="text-center">
-            <img src="/logo.svg" alt="Daily Hisab logo" className="mx-auto mb-2 h-12 w-12 rounded-xl" />
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Daily Hisab logo" className="mx-auto mb-2 h-12 w-12 rounded-xl" />
             <div className="text-xl font-extrabold text-green-800">{heading}</div>
             <div className="text-xs text-slate-500">Your Money. Your Records. One Place.</div>
             <div className="mt-2 font-bold">{t.slip}</div>

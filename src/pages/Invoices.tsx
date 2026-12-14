@@ -286,7 +286,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
           <Modal title={t.invoice} onClose={() => setPrintInv(null)}>
             <div id="receipt-print" className="mx-auto max-w-md rounded-xl border border-green-200 bg-white p-5">
               <div className="text-center">
-                <img src="/logo.svg" alt="Daily Hisab logo" className="mx-auto mb-2 h-14 w-14 rounded-xl" />
+                <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="Daily Hisab logo" className="mx-auto mb-2 h-14 w-14 rounded-xl" />
                 <div className="text-xl font-extrabold text-green-800">Daily Hisab</div>
                 <div className="text-xs text-slate-500">Your Money. Your Records. One Place.</div>
                 <div className="mt-2 font-bold">{t.invoice}</div>
