@@ -285,7 +285,17 @@ function loadDoc(): Doc {
 /** Wrap text into lines fitting maxWidth at the given font (canvas measure).
  *  Shared by preview height, table cells and PNG export so they agree. */
 let measureCtx: CanvasRenderingContext2D | null = null;
+const wrapCache = new Map<string, string[]>();
 function wrapText(text: string, fontCss: string, maxWidth: number): string[] {
+  const cacheKey = `${fontCss}|${Math.round(maxWidth)}|${text}`;
+  const hit = wrapCache.get(cacheKey);
+  if (hit) return hit;
+  const result = wrapTextUncached(text, fontCss, maxWidth);
+  if (wrapCache.size > 300) wrapCache.clear();
+  wrapCache.set(cacheKey, result);
+  return result;
+}
+function wrapTextUncached(text: string, fontCss: string, maxWidth: number): string[] {
   if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
   if (!measureCtx) return text.split('\n');
   measureCtx.font = fontCss;
@@ -304,7 +314,10 @@ function wrapText(text: string, fontCss: string, maxWidth: number): string[] {
   return lines;
 }
 const wrapLines = (el: TextEl): string[] =>
-  wrapText(el.text, `${el.bold ? 700 : 400} ${el.fontSize}px ${fontOf(el).family}`, el.w);
+  // Letter spacing widens every line; shrink the wrap width to match the
+  // preview/export instead of overflowing the box.
+  wrapText(el.text, `${el.italic ? 'italic ' : ''}${el.bold ? 700 : 400} ${el.fontSize}px ${fontOf(el).family}`,
+    Math.max(40, el.w - (el.letterSpacing ?? 0) * 12));
 const lineHeightOf = (el: TextEl): number =>
   fontOf(el).lineHeight * (el.lineSpacing ?? 1);
 const elHeight = (el: El): number =>
@@ -315,20 +328,60 @@ const overflowsPage = (el: El, page: { w: number; h: number }): boolean =>
   el.rotation === 0
   && (el.y + elHeight(el) > page.h + 4 || el.y < -4 || el.x < -4 || el.x + el.w > page.w + 4);
 
+/** Keep an element's centre on the page so it can never be lost off-page
+ *  (slight bleed past an edge is still allowed). */
+function clampCentre(el: El, page: { w: number; h: number }): El {
+  const h = elHeight(el);
+  return {
+    ...el,
+    x: Math.min(page.w - el.w / 2, Math.max(-el.w / 2, el.x)),
+    y: Math.min(page.h - h / 2, Math.max(-h / 2, el.y)),
+  } as El;
+}
+
 /** Shrink/widen a long text box so the whole text fits inside the page.
  *  Returns the patch to apply (position, width, font size). */
 function autoFitPatch(el: TextEl, page: { w: number; h: number }): Partial<TextEl> {
   const margin = 60;
-  const w = Math.min(page.w - margin * 2, Math.max(el.w, page.w - margin * 2));
-  const x = (page.w - w) / 2;
-  let y = Math.min(Math.max(el.y, margin), Math.max(margin, page.h - 240));
+  const w = page.w - margin * 2;
+  const x = margin;
   let fontSize = el.fontSize;
-  const fits = (fs: number, yy: number) =>
-    yy + elHeight({ ...el, w, x, y: yy, fontSize: fs }) <= page.h - margin;
-  while (!fits(fontSize, y) && fontSize > 14) fontSize = Math.max(14, fontSize * 0.92);
-  if (!fits(fontSize, y)) y = margin;
-  while (!fits(fontSize, y) && fontSize > 12) fontSize = Math.max(12, fontSize * 0.92);
+  const heightAt = (fs: number) => elHeight({ ...el, w, x, fontSize: fs });
+  // Always recover an off-page / oversized box: shrink until the whole
+  // text fits the page height, then place it fully inside the margins.
+  while (heightAt(fontSize) > page.h - margin * 2 && fontSize > 10) {
+    fontSize = Math.max(10, fontSize * 0.9);
+  }
+  const h = heightAt(fontSize);
+  const y = Math.min(Math.max(el.y, margin), Math.max(margin, page.h - margin - h));
   return { x, y, w, fontSize: Math.round(fontSize * 10) / 10 };
+}
+
+/** After any size/font change, keep the element on the page: shrink text
+ *  that became taller than the page, then clamp fully inside when it fits
+ *  (centre-clamp only for elements larger than the page itself). */
+function keepOnPage(el: El, page: { w: number; h: number }): El {
+  let out = el;
+  if ((out.kind === 'text' || out.kind === 'table') && elHeight(out) > page.h - 80) {
+    const ratio = (page.h - 80) / elHeight(out);
+    out = { ...out, fontSize: Math.max(10, out.fontSize * ratio) } as El;
+  }
+  if (out.w > page.w - 40) {
+    const ratio = (page.w - 40) / out.w;
+    out = { ...out, w: page.w - 40 } as El;
+    if (out.kind !== 'text') out = { ...out, h: out.h * ratio } as El;
+    if (out.kind === 'text' || out.kind === 'table') {
+      out = { ...out, fontSize: Math.max(10, out.fontSize * ratio) } as El;
+    }
+  }
+  const h = elHeight(out);
+  const x = out.w <= page.w - 40
+    ? Math.min(page.w - 20 - out.w, Math.max(20, out.x))
+    : (page.w - out.w) / 2;
+  const y = h <= page.h - 40
+    ? Math.min(page.h - 20 - h, Math.max(20, out.y))
+    : Math.min(page.h - h / 2, Math.max(-h / 2, out.y));
+  return { ...out, x, y } as El;
 }
 
 /** Paper style background (ruled/grid/newspaper) as CSS for the preview;
@@ -517,7 +570,8 @@ async function renderImage(
     ctx.translate(el.x + el.w / 2, el.y + h / 2);
     ctx.rotate((el.rotation * Math.PI) / 180);
     if (el.kind === 'image') {
-      const img = await loadImage(el.src);
+      let img: HTMLImageElement;
+      try { img = await loadImage(el.src); } catch { ctx.restore(); continue; }
       if (el.shadow) {
         ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
       }
@@ -669,7 +723,7 @@ interface DragState {
   mode: 'move' | 'resize' | 'rotate';
   id: string; startX: number; startY: number;
   orig: El; centerX: number; centerY: number;
-  startDist: number; startAngle: number; snapshot: string;
+  startDist: number; startAngle: number; snapshot: string; snapshotEls?: El[];
 }
 
 
@@ -759,6 +813,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     }
   };
   const [showLayers, setShowLayers] = useState(false);
+  const [showTools, setShowTools] = useState(() => typeof window === 'undefined' || window.innerWidth > 640);
   const [showRulers, setShowRulers] = useState(false);
   const [showGrid, setShowGrid] = useState(false);
   const [showGuides, setShowGuides] = useState(true);
@@ -767,6 +822,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const bgFileRef = useRef<HTMLInputElement>(null);
   const clipboardRef = useRef<El | null>(null);
   const lastSavedRef = useRef('');
+  const savingRef = useRef(false);
   const [tableEditId, setTableEditId] = useState<string | null>(null);
   const [editCells, setEditCells] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -812,30 +868,37 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     const ro = new ResizeObserver(update);
     ro.observe(node);
     return () => ro.disconnect();
-  }, [fullScreen]);
+  }, [fullScreen, screen, selectedId, toolPanel]);
   const fitScale = Math.min(viewSize.w / page.w, viewSize.h / page.h);
   const scale = Math.max(0.05, fitScale * zoom);
 
   // Draft auto-save (images are compressed on upload; ignore quota errors).
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(doc)); } catch { /* full */ }
+    const timer = setTimeout(() => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(doc)); } catch { /* full */ }
+    }, 400);
+    return () => clearTimeout(timer);
   }, [doc]);
 
   const loadDesigns = async () => {
     const local = readLocalDesigns();
     if (!supabase) { setDesigns(local); return; }
-    const { data: auth } = await supabase.auth.getSession();
-    if (!auth.session) { setDesigns(local); setDesignsError(false); return; }
-    setDesignsLoading(true);
-    const { data, error } = await supabase.from('urdu_designs')
-      .select('id,title,thumbnail,data,created_at,updated_at')
-      .order('updated_at', { ascending: false }).limit(100);
-    setDesignsLoading(false);
-    if (error) { setDesigns(local); setDesignsError(true); return; }
-    setDesignsError(false);
-    const cloud = (data ?? []) as SavedDesign[];
-    setDesigns([...cloud, ...local].sort(
-      (a, b) => b.updated_at.localeCompare(a.updated_at)));
+    try {
+      const { data: auth } = await supabase.auth.getSession();
+      if (!auth.session) { setDesigns(local); setDesignsError(false); return; }
+      setDesignsLoading(true);
+      const { data, error } = await supabase.from('urdu_designs')
+        .select('id,title,thumbnail,data,created_at,updated_at')
+        .order('updated_at', { ascending: false }).limit(100);
+      if (error) { setDesigns(local); setDesignsError(true); return; }
+      setDesignsError(false);
+      const cloud = (data ?? []) as SavedDesign[];
+      setDesigns([...cloud, ...local].sort(
+        (a, b) => b.updated_at.localeCompare(a.updated_at)));
+    } catch {
+      // Offline / network failure: local designs still work.
+      setDesigns(local); setDesignsError(true);
+    } finally { setDesignsLoading(false); }
   };
   useEffect(() => { void loadDesigns(); }, []);
 
@@ -845,7 +908,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     setDesignTitle(title);
     setSelectedId(null); setPast([]); setFuture([]); setZoom(1);
     setSaveState('idle');
-    lastSavedRef.current = JSON.stringify(normalizeDoc(next));
+    lastSavedRef.current = JSON.stringify({ doc: normalizeDoc(next), title });
     setScreen('editor');
   };
   const createNew = (size: PageSizeKey = 'portraitPost') =>
@@ -854,15 +917,21 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     openEditor(row.data?.doc ?? DEFAULT_DOC, row.id, row.title);
 
   const saveDesign = async (quiet = false): Promise<boolean> => {
+    if (savingRef.current) return false; // autosave + manual save must not race
+    savingRef.current = true;
     setSaveState('saving');
     try {
-      const thumbBlob = await renderImage(docRef.current, { format: 'jpeg', width: 360, quality: 0.72 });
-      const thumbnail = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsDataURL(thumbBlob);
-      });
+      // A broken thumbnail must never block saving the design itself.
+      let thumbnail: string | null = null;
+      try {
+        const thumbBlob = await renderImage(docRef.current, { format: 'jpeg', width: 360, quality: 0.72 });
+        thumbnail = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = reject;
+          reader.readAsDataURL(thumbBlob);
+        });
+      } catch { thumbnail = null; }
       const payload = {
         title: designTitle.trim() || t.untitledDesign,
         data: { version: 1, doc: docRef.current },
@@ -882,7 +951,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
         };
         writeLocalDesigns([row, ...list.filter((d) => d.id !== row.id)]);
         setCurrentId(row.id);
-        lastSavedRef.current = JSON.stringify(docRef.current);
+        lastSavedRef.current = JSON.stringify({ doc: docRef.current, title: payload.title });
         setSaveState('local');
         void loadDesigns();
         return true;
@@ -905,7 +974,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
         // Cloud unavailable (e.g. table not created yet): keep it on device.
         return saveLocal();
       }
-      lastSavedRef.current = JSON.stringify(docRef.current);
+      lastSavedRef.current = JSON.stringify({ doc: docRef.current, title: payload.title });
       setSaveState('saved');
       void loadDesigns();
       return true;
@@ -913,16 +982,16 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       setSaveState('error');
       if (!quiet) setFailed(true);
       return false;
-    }
+    } finally { savingRef.current = false; }
   };
   // Autosave an already-saved design (local draft always backs it up).
   useEffect(() => {
     if (!currentId || screen !== 'editor') return;
-    if (JSON.stringify(doc) === lastSavedRef.current) return;
+    if (JSON.stringify({ doc, title: designTitle.trim() || t.untitledDesign }) === lastSavedRef.current) return;
     const timer = setTimeout(() => { void saveDesign(true); }, 3000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, currentId, screen]);
+  }, [doc, designTitle, currentId, screen]);
 
   const duplicateDesign = async (row: SavedDesign) => {
     if (row.local) {
@@ -983,17 +1052,25 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   /** Apply a change as one undoable step. */
   const commit = (next: Doc) => { pushHistory(JSON.stringify(docRef.current)); setDoc(next); };
   const patchDoc = (patch: Partial<Doc>) => commit({ ...docRef.current, ...patch });
+  /** Live doc change (colour picker / custom size typing); one undo step
+   *  is recorded by endBurst on blur/pointer-up, not per keystroke. */
+  const livePatchDoc = (patch: Partial<Doc>) => {
+    if (!burstSnapshot.current) burstSnapshot.current = JSON.stringify(docRef.current);
+    setDoc((d) => ({ ...d, ...patch }));
+  };
   const patchEl = (id: string, patch: ElPatch) =>
     commit({
       ...docRef.current,
-      elements: docRef.current.elements.map((e) => (e.id === id ? { ...e, ...patch } as El : e)),
+      elements: docRef.current.elements.map((e) =>
+        e.id === id ? keepOnPage({ ...e, ...patch } as El, pageOf(docRef.current)) : e),
     });
   /** Live change during a slider drag; history is recorded once at the end. */
   const livePatchEl = (id: string, patch: ElPatch) => {
     if (!burstSnapshot.current) burstSnapshot.current = JSON.stringify(docRef.current);
     setDoc((d) => ({
       ...d,
-      elements: d.elements.map((e) => (e.id === id ? { ...e, ...patch } as El : e)),
+      elements: d.elements.map((e) =>
+        e.id === id ? keepOnPage({ ...e, ...patch } as El, pageOf(d)) : e),
     }));
   };
   const endBurst = () => {
@@ -1072,33 +1149,45 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       const or = Math.floor(i / c); const oc = i % c;
       return or < el.rows && oc < el.cols ? source[or * el.cols + oc] ?? '' : '';
     });
-    patchEl(el.id, { rows: r, cols: c, cells });
+    patchEl(el.id, { rows: r, cols: c, cells, h: Math.round(el.h * r / el.rows) });
     if (tableEditId === el.id) setEditCells(cells);
   };
 
+  const [uploadError, setUploadError] = useState('');
+  const validImage = (file: File): boolean => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setUploadError(t.invalidImage); return false;
+    }
+    if (file.size > 15 * 1024 * 1024) { setUploadError(t.imageTooLarge); return false; }
+    setUploadError(''); return true;
+  };
   const addImage = async (file: File) => {
+    if (!validImage(file)) return;
+    const url = URL.createObjectURL(file);
     try {
-      const url = URL.createObjectURL(file);
       const img = await loadImage(url);
-      URL.revokeObjectURL(url);
-      // Cap size + JPEG-compress so localStorage draft stays small.
+      // Cap size + compress so localStorage draft stays small; PNG keeps
+      // its transparency instead of turning black through JPEG.
       const maxDim = 1200;
       const ratio = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * ratio);
       c.height = Math.round(img.naturalHeight * ratio);
       c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
-      const src = c.toDataURL('image/jpeg', 0.85);
-      const w = 520;
+      const src = file.type === 'image/png'
+        ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85);
+      // Fit inside the page even for very tall/wide photos.
+      const fit = Math.min(520 / img.naturalWidth, (page.h - 160) / img.naturalHeight, 1);
+      const w = Math.max(80, Math.round(img.naturalWidth * fit));
+      const h = Math.max(80, Math.round(img.naturalHeight * fit));
       const el: ImageEl = {
-        id: uid(), kind: 'image', src, w,
-        h: Math.round((w * img.naturalHeight) / img.naturalWidth),
-        x: (page.w - w) / 2, y: Math.max(60, page.h / 2 - 220),
+        id: uid(), kind: 'image', src, w, h,
+        x: (page.w - w) / 2, y: Math.max(60, (page.h - h) / 2),
         rotation: 0, opacity: 1,
       };
       commit({ ...docRef.current, elements: [...docRef.current.elements, el] });
       setSelectedId(el.id);
-    } catch { setFailed(true); }
+    } catch { setUploadError(t.invalidImage); } finally { URL.revokeObjectURL(url); }
   };
 
   const applyTemplate = (tpl: (typeof TEMPLATES)[number]) => {
@@ -1113,10 +1202,10 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   };
 
   const duplicate = (el: El) => {
-    const copy = {
+    const copy = clampCentre({
       ...el, id: uid(), x: el.x + 40, y: el.y + 40,
       ...(el.kind === 'table' ? { cells: [...el.cells] } : {}),
-    } as El;
+    } as El, page);
     commit({ ...doc, elements: [...doc.elements, copy] });
     setSelectedId(copy.id);
   };
@@ -1171,7 +1260,8 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       : where === 'top' ? { y: margin }
       : where === 'bottom' ? { y: page.h - margin - h }
       : { y: (page.h - h) / 2 };
-    patchEl(el.id, patch);
+    const clamped = clampCentre({ ...el, ...patch } as El, page);
+    patchEl(el.id, { x: clamped.x, y: clamped.y });
   };
   const removeEl = (id: string) => {
     commit({ ...doc, elements: doc.elements.filter((e) => e.id !== id) });
@@ -1198,7 +1288,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const pasteEl = () => {
     const src = clipboardRef.current;
     if (!src) return;
-    const copy = { ...src, id: uid(), x: src.x + 40, y: src.y + 40, locked: false, hidden: false } as El;
+    const copy = clampCentre({ ...src, id: uid(), x: src.x + 40, y: src.y + 40, locked: false, hidden: false } as El, page);
     commit({ ...docRef.current, elements: [...docRef.current.elements, copy] });
     setSelectedId(copy.id);
   };
@@ -1275,8 +1365,9 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     const orig = drag.orig;
     let patch: ElPatch = {};
     if (drag.mode === 'move') {
-      let nx = Math.min(page.w - 60, Math.max(-orig.w + 60, orig.x + dx));
-      let ny = Math.min(page.h - 40, Math.max(-40, orig.y + dy));
+      let nx = Math.min(page.w - orig.w / 2, Math.max(-orig.w / 2, orig.x + dx));
+      const moveH = elHeight(orig);
+      let ny = Math.min(page.h - moveH / 2, Math.max(-moveH / 2, orig.y + dy));
       // Snap to page centre guides.
       if (Math.abs(nx + orig.w / 2 - page.w / 2) < 18) nx = (page.w - orig.w) / 2;
       const oh = elHeight(orig);
@@ -1306,7 +1397,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     setDoc((d) => {
       if (drag.mode === 'move' && orig.groupId && patch.x !== undefined && patch.y !== undefined) {
         const gdx = patch.x - orig.x; const gdy = patch.y - orig.y;
-        const snapshotEls = (JSON.parse(drag.snapshot) as Doc).elements;
+        const snapshotEls = drag.snapshotEls ?? (drag.snapshotEls = (JSON.parse(drag.snapshot) as Doc).elements);
         return {
           ...d,
           elements: d.elements.map((el) => {
@@ -1520,17 +1611,6 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     } catch { setFailed(true); } finally { setBusy(false); }
   };
 
-  const borderCss: Record<BorderStyle, string> = {
-    none: 'none',
-    simple: `${Math.max(2, 5 * scale)}px solid ${doc.borderColor}`,
-    double: `${Math.max(3, 7 * scale)}px double ${doc.borderColor}`,
-    decorative: `${Math.max(2, 3.5 * scale)}px solid ${doc.borderColor}`,
-    islamic: `${Math.max(2, 3.5 * scale)}px solid ${doc.borderColor}`,
-    elegant: `${Math.max(2, 4 * scale)}px double ${doc.borderColor}`,
-    floral: `${Math.max(2, 3.5 * scale)}px solid ${doc.borderColor}`,
-    golden: `${Math.max(3, 8 * scale)}px solid #b45309`,
-    wedding: `${Math.max(2, 3.5 * scale)}px solid ${doc.borderColor}`,
-  };
   const sizeLabel = (key: PageSizeKey) => ({
     a4: t.sizeA4, a5: 'A5', letter: 'Letter', square: t.sizeSquare,
     post: t.sizePost, portraitPost: t.sizePortraitPost, story: t.sizeStory,
@@ -1668,14 +1748,6 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                   </button>
                 ))}
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-              {TEMPLATE_LIB.map((tpl) => (
-                <button key={tpl.key} type="button" className={toolBtn}
-                  onClick={() => openEditor(buildTemplate(tpl), null, t[tpl.key])}>
-                  <span className="text-base">{tpl.sticker}</span>{t[tpl.key]}
-                </button>
-              ))}
-            </div>
             <p className="mt-1 text-xs text-slate-500">{t.designerTemplateHint}</p>
             </div>
             {designs.length > 0 && (
@@ -1730,17 +1802,17 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const anyOverflow = doc.elements.some((e) => overflowsPage(e, page));
   return (
     <div className={fullScreen
-      ? `fixed inset-0 z-50 space-y-2 overflow-y-auto bg-green-50 p-2 ${selected ? 'pb-44' : 'pb-24'}`
-      : `mx-auto max-w-3xl space-y-3 ${selected ? 'pb-44' : 'pb-24'}`}>
+      ? `fixed inset-0 z-50 space-y-2 overflow-y-auto bg-green-50 p-2 ${selected ? 'pb-64' : 'pb-28'}`
+      : `mx-auto max-w-3xl space-y-3 ${selected ? 'pb-64' : 'pb-28'}`}>
       {/* Top actions: sticky under the app header so Add text is always
           reachable without scrolling back past the canvas. */}
       <div className={`sticky z-30 space-y-2 rounded-2xl bg-green-50/95 p-2 shadow-sm backdrop-blur ${fullScreen ? 'top-0' : 'top-[60px] lg:top-4'}`}>
-       <div className="flex flex-wrap items-center gap-2">
+       <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1" dir="ltr">
         <Btn onClick={addText}><Type size={16} />{t.addText}</Btn>
         <Btn variant="soft" onClick={() => fileRef.current?.click()}>
           <ImagePlus size={16} />{t.galleryPic}
         </Btn>
-        <input ref={fileRef} type="file" accept="image/*" className="hidden"
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) void addImage(f);
@@ -1756,7 +1828,12 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           {fullScreen ? <Minimize size={17} /> : <Maximize size={17} />}
           {fullScreen ? t.exitFullScreen : t.fullScreen}
         </button>
+        <button type="button" className={`${toolBtn} ${showTools ? '!bg-green-700 !text-white' : ''}`}
+          aria-expanded={showTools} onClick={() => setShowTools(!showTools)}>
+          <MoreHorizontal size={17} />{t.more}
+        </button>
        </div>
+       {showTools && (<>
        <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={toolBtn} onClick={() => { setScreen('home'); void loadDesigns(); }}>
           <Home size={17} />{t.backToDesigner}
@@ -1767,11 +1844,11 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
         <Btn onClick={() => void saveDesign()} disabled={saveState === 'saving'}>
           <Save size={16} />{saveState === 'saving' ? t.saving : t.saveDesign}
         </Btn>
-        {saveState === 'saved' && <span className="text-xs font-bold text-green-700">✓ {t.savedDesign}</span>}
-        {saveState === 'local' && <span className="text-xs font-bold text-green-700">✓ {t.savedOnDevice}</span>}
-        {saveState === 'error' && <span className="text-xs font-bold text-red-600">{t.saveFailed}</span>}
+        {saveState === 'saved' && <span className="w-full whitespace-nowrap text-xs font-bold text-green-700 sm:w-auto">✓ {t.savedDesign}</span>}
+        {saveState === 'local' && <span className="w-full whitespace-nowrap text-xs font-bold text-green-700 sm:w-auto">✓ {t.savedOnDevice}</span>}
+        {saveState === 'error' && <span className="w-full text-xs font-bold text-red-600 sm:w-auto">{t.saveFailed}</span>}
        </div>
-       <div className="flex flex-wrap items-center gap-1.5" dir="ltr">
+       <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1" dir="ltr">
         <button type="button" className={toolBtn} aria-label={t.zoomOut}
           onClick={() => setZoom((z) => Math.max(0.6, Math.round((z - 0.25) * 100) / 100))}>
           <ZoomOut size={16} />{t.zoomOut}
@@ -1785,7 +1862,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           <ZoomIn size={16} />{t.zoomIn}
         </button>
        </div>
-       <div className="flex flex-wrap gap-2">
+       <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1" dir="ltr">
         <Btn variant={palette === 'shapes' ? 'primary' : 'soft'}
           onClick={() => setPalette(palette === 'shapes' ? null : 'shapes')}>
           <Shapes size={16} />{t.shapes}
@@ -1839,6 +1916,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
        )}
+       </>)}
       </div>
 
       {/* Canvas viewport: whole page fits at zoom 1; zoomed = scroll/pan,
@@ -1856,23 +1934,27 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
         }}
         className={`w-full scroll-mt-[190px] overflow-auto rounded-xl bg-slate-200/60 transition-[height] lg:scroll-mt-28 ${
           fullScreen
-            ? (selected ? (toolPanel ? 'h-[40dvh]' : 'h-[50dvh]') : 'h-[62dvh]')
-            : (selected ? (toolPanel ? 'h-[36vh]' : 'h-[46vh]') : 'h-[58vh]')}`}>
+            ? (selected ? (toolPanel ? 'h-[34dvh]' : 'h-[46dvh]') : 'h-[62dvh]')
+            : (selected ? (toolPanel ? 'h-[30dvh]' : 'h-[42dvh]') : 'h-[54dvh]')}`}>
        <div className="flex min-h-full min-w-full items-center justify-center p-1">
       <div ref={wrapRef} dir="ltr"
         className="relative shrink-0 select-none overflow-hidden shadow-md"
-        style={{
-          width: page.w * scale, height: page.h * scale,
-          ...(doc.gradient
-            ? { backgroundImage: `linear-gradient(135deg, ${doc.gradient[0]}, ${doc.gradient[1]})`, opacity: 1 }
-            : doc.bg === TRANSPARENT ? CHECKERBOARD : { backgroundColor: doc.bg }),
-          ...paperStyleCss(doc.paperStyle ?? 'plain', scale),
-          border: borderCss[doc.border], boxSizing: 'border-box',
-        }}
+        style={{ width: page.w * scale, height: page.h * scale }}
         onPointerDown={() => setSelectedId(null)}
         onPointerMove={onDragMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}>
+        {/* Background layers match export order: solid/gradient (with
+            opacity), paper lines, then background image. Previously the
+            paper CSS replaced the gradient and opacity was ignored. */}
+        <div className="pointer-events-none absolute inset-0" style={{
+          ...(doc.gradient
+            ? { backgroundImage: `linear-gradient(135deg, ${doc.gradient[0]}, ${doc.gradient[1]})` }
+            : doc.bg === TRANSPARENT ? CHECKERBOARD : { backgroundColor: doc.bg }),
+          opacity: doc.bg === TRANSPARENT && !doc.gradient ? 1 : (doc.bgOpacity ?? 1),
+        }} />
+        <div className="pointer-events-none absolute inset-0"
+          style={paperStyleCss(doc.paperStyle ?? 'plain', scale)} />
         {doc.bgImage && (
           <img src={doc.bgImage} alt="" draggable={false}
             className="pointer-events-none absolute inset-0 h-full w-full object-cover"
@@ -1899,21 +1981,30 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
             </div>
           </>
         )}
-        {['decorative', 'islamic', 'wedding', 'floral', 'elegant', 'double', 'golden'].includes(doc.border) && (
+        {doc.border !== 'none' && (
           <>
-            <div className="pointer-events-none absolute"
-              style={{
-                inset: 53 * scale, border: `${Math.max(1, 1.8 * scale)}px solid ${doc.borderColor}`,
+            {/* Frame inset matches the exported PNG (38 units), instead of
+                a CSS border on the page edge that export never drew. */}
+            <div className="pointer-events-none absolute" style={{
+              inset: 38 * scale,
+              border: `${Math.max(1.5, (doc.border === 'simple' ? 5 : doc.border === 'golden' ? 10 : 3.5) * scale)}px solid ${doc.border === 'golden' ? '#b45309' : doc.borderColor}`,
+            }} />
+            {['double', 'decorative', 'islamic', 'elegant', 'floral', 'golden', 'wedding'].includes(doc.border) && (
+              <div className="pointer-events-none absolute" style={{
+                inset: 53 * scale,
+                border: `${Math.max(1, 1.8 * scale)}px solid ${doc.borderColor}`,
               }} />
-            {(['top-0 left-0 border-t-4 border-l-4', 'top-0 right-0 border-t-4 border-r-4',
-              'bottom-0 left-0 border-b-4 border-l-4', 'bottom-0 right-0 border-b-4 border-r-4'] as const)
-              .map((pos) => (
-                <span key={pos} className={`pointer-events-none absolute ${pos}`}
-                  style={{
-                    width: 92 * scale, height: 92 * scale,
-                    margin: 38 * scale, borderColor: doc.borderColor,
-                  }} />
-              ))}
+            )}
+            {['decorative', 'islamic', 'wedding', 'floral'].includes(doc.border)
+              && (['top-0 left-0 border-t-4 border-l-4', 'top-0 right-0 border-t-4 border-r-4',
+                'bottom-0 left-0 border-b-4 border-l-4', 'bottom-0 right-0 border-b-4 border-r-4'] as const)
+                .map((pos) => (
+                  <span key={pos} className={`pointer-events-none absolute ${pos}`}
+                    style={{
+                      width: 92 * scale, height: 92 * scale,
+                      margin: 38 * scale, borderColor: doc.borderColor,
+                    }} />
+                ))}
           </>
         )}
 
@@ -2061,9 +2152,9 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       {/* Selected element controls: one-row bottom bar (never covers the
           canvas); group buttons open one small panel above the bar. */}
       {selected && (
-        <div className="fixed inset-x-0 bottom-16 z-40 mx-auto w-full max-w-3xl px-2">
+        <div className="fixed inset-x-0 bottom-[92px] z-40 mx-auto w-full max-w-3xl px-2" dir="ltr">
           {toolPanel && (
-            <div className="mb-2 max-h-[35vh] overflow-y-auto rounded-2xl bg-white/95 p-3 shadow-xl backdrop-blur">
+            <div className="mb-2 max-h-[30dvh] overflow-x-hidden overflow-y-auto rounded-2xl bg-white/95 p-3 pb-4 shadow-xl backdrop-blur">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-bold text-green-900">{panelLabel}</span>
                 <button type="button" aria-label={t.close}
@@ -2090,7 +2181,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
               )}
 
               {toolPanel === 'size' && (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                   {(selected.kind === 'text' || selected.kind === 'table') && (
                     <div>
                       <label className="!text-sm !text-green-900">{t.fontSize}</label>
@@ -2108,7 +2199,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                         className="h-10 w-full !p-0 accent-green-700"
                         onChange={(e) => livePatchEl(selected.id, { fontSize: Number(e.target.value) })}
                         onPointerUp={endBurst} onBlur={endBurst} />
-                      <div className="flex gap-1.5 overflow-x-auto pb-1" dir="ltr">
+                      <div className="flex flex-wrap gap-1.5 pb-1" dir="ltr">
                         {[16, 20, 24, 28, 32, 40, 52, 64, 80, 100, 130, 170, 220].map((s) => (
                           <button key={s} type="button"
                             className={`h-11 min-w-11 shrink-0 rounded-lg px-2 text-base font-bold ${Math.round(selected.fontSize) === s ? 'bg-green-700 text-white' : 'bg-green-50 text-green-900'}`}
@@ -2383,7 +2474,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           )}
 
           <div className="flex items-stretch gap-1 rounded-2xl bg-white/95 p-1.5 shadow-xl backdrop-blur">
-            <div className="flex flex-1 gap-1 overflow-x-auto">
+            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto" dir="ltr">
               {selected.kind === 'text' && (
                 <>
                   <button type="button" className={barBtn()}
@@ -2508,7 +2599,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                       onClick={() => reorder(el.id, -1)}><SendToBack size={14} /></button>
                     <button type="button" aria-label={el.hidden ? t.showLayer : t.hideLayer}
                       className="rounded-md bg-green-50 p-2 text-green-800"
-                      onClick={() => patchEl(el.id, { hidden: !el.hidden })}>
+                      onClick={() => { patchEl(el.id, { hidden: !el.hidden }); if (!el.hidden && selectedId === el.id) setSelectedId(null); }}>
                       {el.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
                     </button>
                     <button type="button" aria-label={el.locked ? t.unlockLayer : t.lockLayer}
@@ -2546,12 +2637,12 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
               <span className="flex-1">
                 <label>{t.widthPx}</label>
                 <input type="number" min={100} max={8000} value={doc.customW ?? 1080}
-                  onChange={(e) => patchDoc({ customW: Math.max(100, Number(e.target.value) || 1080) })} />
+                  onChange={(e) => livePatchDoc({ customW: Math.min(8000, Math.max(100, Number(e.target.value) || 1080)) })} onBlur={endBurst} />
               </span>
               <span className="flex-1">
                 <label>{t.heightPx}</label>
                 <input type="number" min={100} max={8000} value={doc.customH ?? 1080}
-                  onChange={(e) => patchDoc({ customH: Math.max(100, Number(e.target.value) || 1080) })} />
+                  onChange={(e) => livePatchDoc({ customH: Math.min(8000, Math.max(100, Number(e.target.value) || 1080)) })} onBlur={endBurst} />
               </span>
             </div>
           )}
@@ -2596,7 +2687,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                   {t.customColour}
                   <input type="color" className="!w-9 !border-0 !p-0" aria-label={t.customColour}
                     value={doc.bg.startsWith('#') ? doc.bg : '#ffffff'}
-                    onChange={(e) => patchDoc({ bg: e.target.value, gradient: null })} />
+                    onChange={(e) => livePatchDoc({ bg: e.target.value, gradient: null })} onBlur={endBurst} />
                 </label>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -2607,7 +2698,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     e.target.value = '';
-                    if (!f) return;
+                    if (!f || !validImage(f)) return;
                     void (async () => {
                       try {
                         const url = URL.createObjectURL(f);
@@ -2619,7 +2710,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                         c.height = Math.round(img.naturalHeight * ratio);
                         c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
                         patchDoc({ bgImage: c.toDataURL('image/jpeg', 0.85) });
-                      } catch { setFailed(true); }
+                      } catch { setUploadError(t.invalidImage); }
                     })();
                   }} />
                 {(doc.gradient || doc.bgImage) && (
@@ -2705,6 +2796,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
         </Btn>
       </div>
       {failed && <p className="text-center text-xs text-red-600">{t.error}</p>}
+      {uploadError && <p className="text-center text-xs font-semibold text-red-600">{uploadError}</p>}
 
       {/* Table cell editor: RTL grid, so the first cell is top-right,
           matching the canvas and the exported PNG. */}

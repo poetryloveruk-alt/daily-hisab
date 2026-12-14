@@ -199,7 +199,7 @@ const en = {
   sizeStory: 'Story 1080×1920', sizeLandscape: 'Landscape 1920×1080',
   sizeInvite: 'Invitation card', sizeCustom: 'Custom',
   copyDesignerLink: 'Copy designer link', linkCopied: 'Link copied',
-  savedOnDevice: 'Saved on this device', publicDesignerNote: 'Everyone can create and download here — no login needed. Designs save on this device.',
+  savedOnDevice: 'Saved on this device', invalidImage: 'Please choose a PNG, JPG or WebP image.', imageTooLarge: 'Image is too large (max 15 MB).', publicDesignerNote: 'Everyone can create and download here — no login needed. Designs save on this device.',
 };
 
 export type Dict = typeof en;
@@ -403,7 +403,7 @@ const ur: Dict = {
   sizeStory: 'اسٹوری 1080×1920', sizeLandscape: 'افقی 1920×1080',
   sizeInvite: 'دعوت کارڈ', sizeCustom: 'اپنا سائز',
   copyDesignerLink: 'ڈیزائنر کا لنک نقل کریں', linkCopied: 'لنک نقل ہو گیا',
-  savedOnDevice: 'اس آلے پر محفوظ ہو گیا', publicDesignerNote: 'یہاں ہر کوئی لاگ ان کے بغیر ڈیزائن بنا کر ڈاؤن لوڈ کر سکتا ہے۔ ڈیزائن اسی آلے پر محفوظ ہوتے ہیں۔',
+  savedOnDevice: 'اس آلے پر محفوظ ہو گیا', invalidImage: 'براہ کرم PNG، JPG یا WebP تصویر منتخب کریں۔', imageTooLarge: 'تصویر بہت بڑی ہے (زیادہ سے زیادہ 15 MB)۔', publicDesignerNote: 'یہاں ہر کوئی لاگ ان کے بغیر ڈیزائن بنا کر ڈاؤن لوڈ کر سکتا ہے۔ ڈیزائن اسی آلے پر محفوظ ہوتے ہیں۔',
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, ur };
