@@ -36,6 +36,8 @@ export default function App() {
   const [page, setPage] = useState<Page>('dashboard');
   const [badge, setBadge] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [recovery, setRecovery] = useState(() =>
+    window.location.hash.includes('type=recovery'));
 
   const t = dictionaries[lang];
 
@@ -55,7 +57,10 @@ export default function App() {
       setSession(data.session);
       setAuthReady(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+      setSession(s);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -112,6 +117,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
   }
 
   if (!authReady) return <div className="p-6"><Loading t={t} /></div>;
+  if (recovery) return <Auth t={t} lang={lang} setLang={setLang} recovery onRecoveryDone={() => setRecovery(false)} />;
   if (!session) return <Auth t={t} lang={lang} setLang={setLang} />;
 
   const ctx: Ctx = {
