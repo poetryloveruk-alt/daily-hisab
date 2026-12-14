@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, isOverdue, money, num, todayISO } from '../lib/format';
 import type { Invoice, InvoiceItem } from '../types';
-import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal } from '../components/ui';
+import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, PrintSizeSelector, printWithSize, usePrintSize } from '../components/ui';
 
 interface ItemDraft { description: string; qty: string; unit_price: string }
 
@@ -25,6 +25,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
   const [filter, setFilter] = useState<'all' | Invoice['status']>('all');
   const [busy, setBusy] = useState(false);
   const [printInv, setPrintInv] = useState<Invoice | null>(null);
+  const [printSize, setPrintSize] = usePrintSize();
 
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<Invoice | null>(null);
@@ -281,6 +282,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
                 <div className="text-xl font-extrabold text-green-800">Daily Hisab</div>
                 <div className="text-xs text-slate-500">Your Money. Your Records. One Place.</div>
                 <div className="mt-2 font-bold">{t.invoice}</div>
+                <div className="text-xs text-slate-500">{new Date().toLocaleString(document.documentElement.lang === 'ur' ? 'ur-PK' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</div>
               </div>
               <div className="my-4 border-t border-dashed border-slate-300" />
               <dl className="space-y-1.5 text-sm">
@@ -317,8 +319,9 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
                 {t.thankYou}<br />Daily Hisab by <b>Muhammad Adeel Ubaid</b>
               </p>
             </div>
-            <div className="no-print mt-4 flex justify-center gap-2">
-              <Btn onClick={() => window.print()}><Printer size={16} />{t.print}</Btn>
+            <PrintSizeSelector t={t} size={printSize} setSize={setPrintSize} />
+            <div className="no-print mt-3 flex justify-center gap-2">
+              <Btn onClick={() => printWithSize(printSize)}><Printer size={16} />{t.print}</Btn>
               <Btn variant="soft" onClick={() => shareInvoice(printInv)}><Share2 size={16} />{t.share}</Btn>
               <Btn variant="ghost" onClick={() => setPrintInv(null)}>{t.close}</Btn>
             </div>

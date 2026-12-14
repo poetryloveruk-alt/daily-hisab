@@ -96,7 +96,78 @@ export function methodLabel(t: Dict, m: Method): string {
   return { cash: t.cash, jazzcash: t.jazzcash, easypaisa: t.easypaisa, bank: t.bank, other: t.other }[m];
 }
 
+export type PrintSize = 'thermal' | 'a4';
+
+/** Paper choice for receipt/invoice printing, remembered per device. Default: thermal slip. */
+export function usePrintSize(): [PrintSize, (s: PrintSize) => void] {
+  const [size, setSizeState] = useState<PrintSize>(() =>
+    localStorage.getItem('dh_print_size') === 'a4' ? 'a4' : 'thermal');
+  const setSize = (s: PrintSize) => { setSizeState(s); localStorage.setItem('dh_print_size', s); };
+  return [size, setSize];
+}
+
+/**
+ * Print only #receipt-print at the chosen paper size. The thermal slip is laid
+ * out at 58mm page width, centered, so it fits both 58mm and 80mm thermal
+ * printers without clipping. @page is injected because CSS cannot switch it
+ * by class alone.
+ */
+export function printWithSize(size: PrintSize) {
+  document.body.dataset.printSize = size;
+  let style = document.getElementById('dh-page-size') as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'dh-page-size';
+    document.head.appendChild(style);
+  }
+  style.textContent = size === 'thermal'
+    ? '@page { size: 58mm auto; margin: 0; }'
+    : '@page { size: A4; margin: 10mm; }';
+  // Print a clone attached directly to <body> while #root is display:none in
+  // print CSS, so no app chrome and no blank pages from the tall app layout.
+  const source = document.getElementById('receipt-print');
+  const clone = source?.cloneNode(true) as HTMLElement | undefined;
+  if (clone) {
+    clone.classList.add('dh-print-clone');
+    document.body.appendChild(clone);
+  }
+  const cleanup = () => {
+    delete document.body.dataset.printSize;
+    style?.remove();
+    clone?.remove();
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+}
+
+export function PrintSizeSelector({ t, size, setSize }: {
+  t: Dict; size: PrintSize; setSize: (s: PrintSize) => void;
+}) {
+  const options: { value: PrintSize; label: string }[] = [
+    { value: 'thermal', label: t.thermalSlip },
+    { value: 'a4', label: t.a4Paper },
+  ];
+  return (
+    <div className="no-print mt-4 flex items-center justify-center gap-2">
+      <span className="text-xs font-semibold text-slate-600">{t.paperSize}</span>
+      <div className="flex overflow-hidden rounded-lg border border-slate-300">
+        {options.map((o) => (
+          <button key={o.value} type="button" onClick={() => setSize(o.value)}
+            className={`px-3 py-1.5 text-sm font-semibold ${size === o.value ? 'bg-green-700 text-white' : 'bg-white text-slate-700'}`}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ReceiptModal({ t, receipt, onClose }: { t: Dict; receipt: ReceiptData; onClose: () => void }) {
+  const [printSize, setPrintSize] = usePrintSize();
+  const printedAt = new Date().toLocaleString(
+    document.documentElement.lang === 'ur' ? 'ur-PK' : 'en-GB',
+    { dateStyle: 'medium', timeStyle: 'short' });
   const share = async () => {
     if (navigator.share) {
       try { await navigator.share({ title: receipt.title, text: receipt.shareText }); return; } catch { /* fall through */ }
@@ -115,6 +186,7 @@ export function ReceiptModal({ t, receipt, onClose }: { t: Dict; receipt: Receip
           <div className="text-xl font-extrabold text-green-800">Daily Hisab</div>
           <div className="text-xs text-slate-500">Your Money. Your Records. One Place.</div>
           <div className="mt-2 font-bold">{receipt.title}</div>
+          <div className="text-xs text-slate-500">{printedAt}</div>
         </div>
         <div className="my-4 border-t border-dashed border-slate-300" />
         <dl className="space-y-1.5 text-sm">
@@ -132,8 +204,9 @@ export function ReceiptModal({ t, receipt, onClose }: { t: Dict; receipt: Receip
           {receipt.footer ?? t.thankYou}<br />Daily Hisab by <b>Muhammad Adeel Ubaid</b>
         </p>
       </div>
-      <div className="no-print mt-4 flex justify-center gap-2">
-        <Btn onClick={() => window.print()}><Printer size={16} />{t.print}</Btn>
+      <PrintSizeSelector t={t} size={printSize} setSize={setPrintSize} />
+      <div className="no-print mt-3 flex justify-center gap-2">
+        <Btn onClick={() => printWithSize(printSize)}><Printer size={16} />{t.print}</Btn>
         <Btn variant="soft" onClick={share}><Share2 size={16} />{t.share}</Btn>
         <Btn variant="ghost" onClick={onClose}>{t.close}</Btn>
       </div>
