@@ -26,6 +26,7 @@ import Rent from './pages/Rent';
 import Bills from './pages/Bills';
 import Crm from './pages/Crm';
 import { Loading } from './components/ui';
+import { InstallAppButton } from './components/InstallApp';
 
 export default function App() {
   const [lang, setLangState] = useState<Lang>(() =>
@@ -197,15 +198,16 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
         {/* Mobile / tablet top bar */}
         <header className="sticky top-0 z-40 flex items-center justify-between border-b border-green-100 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="flex items-center gap-2">
-            <img src="/logo.svg" alt="Daily Hisab logo" className="h-9 w-9 rounded-lg" />
-            <div className="font-extrabold text-green-900">Daily Hisab</div>
+            <img src="/logo.svg" alt="Daily Hisab logo" className="h-9 w-9 shrink-0 rounded-lg" />
+            <div className="whitespace-nowrap text-[15px] font-extrabold text-green-900">Daily Hisab</div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="inline-flex overflow-hidden rounded-full border border-green-200 text-xs font-semibold">
-              <button onClick={() => setLang('ur')} className={`px-3 py-1 ${lang === 'ur' ? 'bg-green-700 text-white' : 'text-green-800'}`}>اردو</button>
-              <button onClick={() => setLang('en')} className={`px-3 py-1 ${lang === 'en' ? 'bg-green-700 text-white' : 'text-green-800'}`}>EN</button>
+          <div className="flex items-center gap-2">
+            <InstallAppButton t={t} variant="header" />
+            <div className="inline-flex shrink-0 overflow-hidden rounded-full border border-green-200 text-xs font-semibold">
+              <button onClick={() => setLang('ur')} className={`px-2.5 py-1 ${lang === 'ur' ? 'bg-green-700 text-white' : 'text-green-800'}`}>اردو</button>
+              <button onClick={() => setLang('en')} className={`px-2.5 py-1 ${lang === 'en' ? 'bg-green-700 text-white' : 'text-green-800'}`}>EN</button>
             </div>
-            <button onClick={() => supabase?.auth.signOut()} aria-label={t.signOut} className="text-red-600"><LogOut size={19} /></button>
+            <button onClick={() => supabase?.auth.signOut()} aria-label={t.signOut} className="shrink-0 text-red-600"><LogOut size={19} /></button>
           </div>
         </header>
 

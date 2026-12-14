@@ -4,6 +4,7 @@ import type { Ctx } from '../lib/ctx';
 import { num } from '../lib/format';
 import type { Lang, Profile } from '../types';
 import { Btn, Card, ErrorBox, Field } from '../components/ui';
+import { InstallAppCard } from '../components/InstallApp';
 
 const CURRENCIES = ['PKR', 'INR', 'USD', 'GBP', 'EUR', 'AED', 'SAR', 'CAD', 'AUD'];
 
@@ -50,7 +51,9 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
   };
 
   return (
-    <Card className="mx-auto max-w-xl">
+    <div className="mx-auto max-w-xl space-y-4">
+    <InstallAppCard t={t} />
+    <Card>
       <h3 className="mb-4 font-bold">{t.profile}</h3>
       <form onSubmit={save} className="space-y-3">
         <Field label={t.fullName}><input value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
@@ -75,5 +78,6 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
         <Btn type="submit" disabled={busy}>{t.save}</Btn>
       </form>
     </Card>
+    </div>
   );
 }
