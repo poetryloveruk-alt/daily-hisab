@@ -136,6 +136,13 @@ const en = {
   borderDouble: 'Double', borderDecorative: 'Decorative', borderColour: 'Border colour',
   downloadImage: 'Download image', designerPreview: 'Page preview',
   designerClear: 'Clear page', designerHint: 'Write your Urdu page here…',
+  addText: 'Add text', galleryPic: 'Gallery pic', newPage: 'New page',
+  pageSize: 'Page size', sizeA4: 'A4', sizeSquare: 'Square 1:1',
+  undo: 'Undo', redo: 'Redo', duplicate: 'Duplicate', opacity: 'Opacity',
+  stroke: 'Stroke', shadow: 'Shadow', bringForward: 'Bring forward',
+  sendBackward: 'Send backward', editText: 'Edit text',
+  designerTapHint: 'Tap a text or picture to select it, drag to move it anywhere. Double-tap text to edit.',
+  designerEmptyHint: 'Press “Add text” and write anywhere on the page, however you like.',
 };
 
 export type Dict = typeof en;
@@ -276,6 +283,13 @@ const ur: Dict = {
   borderDouble: 'دوہرا', borderDecorative: 'سجاوٹی', borderColour: 'حاشیے کا رنگ',
   downloadImage: 'تصویر ڈاؤن لوڈ کریں', designerPreview: 'صفحے کی جھلک',
   designerClear: 'صفحہ صاف کریں', designerHint: 'یہاں اپنا اردو صفحہ لکھیں…',
+  addText: 'متن شامل کریں', galleryPic: 'گیلری تصویر', newPage: 'نیا صفحہ',
+  pageSize: 'صفحے کا سائز', sizeA4: 'A4', sizeSquare: 'مربع 1:1',
+  undo: 'واپس', redo: 'آگے', duplicate: 'نقل بنائیں', opacity: 'شفافیت',
+  stroke: 'کنارہ', shadow: 'سایہ', bringForward: 'اوپر لائیں',
+  sendBackward: 'نیچے بھیجیں', editText: 'متن بدلیں',
+  designerTapHint: 'متن یا تصویر پر دبائیں، پھر گھسیٹ کر جہاں چاہیں لے جائیں۔ متن بدلنے کے لیے دو بار دبائیں۔',
+  designerEmptyHint: '”متن شامل کریں“ دبائیں اور صفحے پر جہاں چاہیں، جیسے چاہیں لکھیں۔',
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, ur };

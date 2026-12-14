@@ -1,206 +1,240 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import {
-  AlignCenter, AlignLeft, AlignRight, Bold, Download, Eraser, Printer, Share2,
+  AlignCenter, AlignLeft, AlignRight, Bold, BringToFront, Copy, Download, Eraser,
+  ImagePlus, Pencil, Printer, Redo2, RotateCw, SendToBack, Share2, Trash2, Type, Undo2,
 } from 'lucide-react';
 import type { Ctx } from '../lib/ctx';
-import { Btn, Card, Field } from '../components/ui';
+import { Btn, Card, Modal } from '../components/ui';
 
 type Align = 'right' | 'center' | 'left';
 type BorderStyle = 'none' | 'simple' | 'double' | 'decorative';
+type PageSizeKey = 'a4' | 'square' | '16:9' | '9:16' | '4:3';
 
-interface DesignerDraft {
-  title: string; body: string;
-  bodySize: number; headingSize: number; lineSpacing: number;
-  align: Align; bold: boolean;
-  textColor: string; bgColor: string;
-  borderStyle: BorderStyle; borderColor: string;
+/** Virtual page coordinates: width is always 1000 units, height by preset. */
+const PAGE_SIZES: Record<PageSizeKey, { w: number; h: number }> = {
+  a4: { w: 1000, h: 1414 },
+  square: { w: 1000, h: 1000 },
+  '16:9': { w: 1000, h: 563 },
+  '9:16': { w: 1000, h: 1778 },
+  '4:3': { w: 1000, h: 750 },
+};
+const SIZE_ORDER: PageSizeKey[] = ['a4', 'square', '16:9', '9:16', '4:3'];
+
+interface BaseEl {
+  id: string; x: number; y: number; w: number; rotation: number; opacity: number;
+}
+interface TextEl extends BaseEl {
+  kind: 'text'; text: string; fontSize: number; color: string;
+  bold: boolean; align: Align; stroke: boolean; shadow: boolean;
+}
+interface ImageEl extends BaseEl { kind: 'image'; src: string; h: number }
+type El = TextEl | ImageEl;
+
+interface Doc {
+  size: PageSizeKey; bg: string; border: BorderStyle; borderColor: string;
+  elements: El[];
 }
 
-const STORAGE_KEY = 'dh_urdu_designer_draft';
+const STORAGE_KEY = 'dh_urdu_designer_canvas_v2';
+const OLD_KEY = 'dh_urdu_designer_draft';
 const NASTALIQ = '"Noto Nastaliq Urdu", "Segoe UI", serif';
+const LINE_HEIGHT = 2;
 
-const DEFAULTS: DesignerDraft = {
-  title: '', body: '',
-  bodySize: 26, headingSize: 44, lineSpacing: 2.2,
-  align: 'right', bold: false,
-  textColor: '#14532d', bgColor: '#ffffff',
-  borderStyle: 'decorative', borderColor: '#15803d',
-};
-
-const TEXT_COLORS = ['#111827', '#14532d', '#1e3a8a', '#7f1d1d', '#581c87', '#9a3412'];
-const BG_COLORS = ['#ffffff', '#fffbeb', '#f0fdf4', '#eff6ff', '#fdf2f8', '#fefce8'];
+const TEXT_COLORS = ['#111827', '#14532d', '#1e3a8a', '#7f1d1d', '#581c87', '#9a3412', '#ffffff'];
+const BG_COLORS = ['#ffffff', '#fffbeb', '#f0fdf4', '#eff6ff', '#fdf2f8', '#fefce8', '#14532d', '#111827'];
 const BORDER_COLORS = ['#15803d', '#111827', '#b45309', '#1d4ed8', '#be123c', '#7c3aed'];
+
+let uidCounter = 0;
+const uid = () => `el${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
+
+const DEFAULT_DOC: Doc = {
+  size: 'a4', bg: '#ffffff', border: 'decorative', borderColor: '#15803d', elements: [],
+};
 
 /** Editable example pages — the user overwrites them with their own words. */
 const TEMPLATES: { key: 'tplNotice' | 'tplPriceList' | 'tplThanks'; title: string; body: string }[] = [
   {
-    key: 'tplNotice',
-    title: 'اہم اطلاع',
+    key: 'tplNotice', title: 'اہم اطلاع',
     body: 'تمام معزز گاہکوں کو اطلاع دی جاتی ہے کہ دکان بروز جمعہ نماز کے وقت بند رہے گی۔\nآپ کے تعاون کا شکریہ۔',
   },
   {
-    key: 'tplPriceList',
-    title: 'قیمتوں کی فہرست',
+    key: 'tplPriceList', title: 'قیمتوں کی فہرست',
     body: 'چائے کا کپ — ۱۰۰ روپے\nسموسہ — ۵۰ روپے\nپکوڑے (پاؤ) — ۱۵۰ روپے\nکولڈ ڈرنک — ۸۰ روپے',
   },
   {
-    key: 'tplThanks',
-    title: 'شکریہ',
+    key: 'tplThanks', title: 'شکریہ',
     body: 'آپ کی آمد اور اعتماد کا دل سے شکریہ۔\nاللہ تعالیٰ آپ کو ہمیشہ خوش رکھے۔ آمین۔',
   },
 ];
 
-function loadDraft(): DesignerDraft {
+function textEl(patch: Partial<TextEl>): TextEl {
+  return {
+    id: uid(), kind: 'text', x: 150, y: 200, w: 700, rotation: 0, opacity: 1,
+    text: 'یہاں لکھیں', fontSize: 52, color: '#14532d', bold: false,
+    align: 'center', stroke: false, shadow: false, ...patch,
+  };
+}
+
+function loadDoc(): Doc {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULTS;
-    return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<DesignerDraft>) };
-  } catch {
-    return DEFAULTS;
-  }
+    if (raw) {
+      const parsed = JSON.parse(raw) as Doc;
+      if (parsed && Array.isArray(parsed.elements) && PAGE_SIZES[parsed.size]) {
+        return { ...DEFAULT_DOC, ...parsed };
+      }
+    }
+    // Migrate the earlier heading/body designer draft into free elements.
+    const old = localStorage.getItem(OLD_KEY);
+    if (old) {
+      const d = JSON.parse(old) as {
+        title?: string; body?: string; bgColor?: string;
+        borderStyle?: BorderStyle; borderColor?: string; textColor?: string;
+      };
+      const elements: El[] = [];
+      if (d.title?.trim()) {
+        elements.push(textEl({
+          text: d.title, x: 100, y: 90, w: 800, fontSize: 84, bold: true,
+          color: d.textColor ?? '#14532d',
+        }));
+      }
+      if (d.body?.trim()) {
+        elements.push(textEl({
+          text: d.body, x: 110, y: d.title?.trim() ? 330 : 140, w: 780,
+          fontSize: 52, align: 'right', color: d.textColor ?? '#14532d',
+        }));
+      }
+      if (elements.length) {
+        return {
+          size: 'a4', bg: d.bgColor ?? '#ffffff',
+          border: d.borderStyle ?? 'decorative',
+          borderColor: d.borderColor ?? '#15803d', elements,
+        };
+      }
+    }
+  } catch { /* start fresh */ }
+  return DEFAULT_DOC;
 }
 
-/** Wrap one paragraph into lines that fit maxWidth at the current canvas font. */
-function wrapParagraph(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [''];
+/** Wrap text into lines fitting maxWidth at the element's font (canvas measure). */
+let measureCtx: CanvasRenderingContext2D | null = null;
+function wrapLines(el: TextEl): string[] {
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return el.text.split('\n');
+  measureCtx.font = `${el.bold ? 700 : 400} ${el.fontSize}px ${NASTALIQ}`;
   const lines: string[] = [];
-  let line = words[0];
-  for (const word of words.slice(1)) {
-    const candidate = `${line} ${word}`;
-    if (ctx.measureText(candidate).width <= maxWidth) line = candidate;
-    else { lines.push(line); line = word; }
+  for (const para of el.text.split('\n')) {
+    const words = para.split(/\s+/).filter(Boolean);
+    if (!words.length) { lines.push(''); continue; }
+    let line = words[0];
+    for (const word of words.slice(1)) {
+      const candidate = `${line} ${word}`;
+      if (measureCtx.measureText(candidate).width <= el.w) line = candidate;
+      else { lines.push(line); line = word; }
+    }
+    lines.push(line);
   }
-  lines.push(line);
   return lines;
 }
+const elHeight = (el: El): number =>
+  el.kind === 'image' ? el.h : Math.max(1, wrapLines(el).length) * el.fontSize * LINE_HEIGHT;
 
-/**
- * Render the designed page to an A4-ratio PNG (1240×1754). Text is drawn with
- * the loaded Nastaliq webfont; if the writing is long, everything shrinks
- * proportionally so nothing silently falls off the page.
- */
-async function renderPagePng(d: DesignerDraft): Promise<Blob> {
-  await document.fonts.load(`400 40px "Noto Nastaliq Urdu"`);
-  await document.fonts.load(`700 40px "Noto Nastaliq Urdu"`);
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+/** Render the page to a high-resolution PNG (1240px wide, aspect preserved). */
+async function renderPng(doc: Doc): Promise<Blob> {
+  await document.fonts.load('400 40px "Noto Nastaliq Urdu"');
+  await document.fonts.load('700 40px "Noto Nastaliq Urdu"');
   await document.fonts.ready;
 
-  const W = 1240; const H = 1754; const MARGIN = 110;
+  const page = PAGE_SIZES[doc.size];
+  const S = 1240 / page.w;
+  const W = Math.round(page.w * S); const H = Math.round(page.h * S);
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas unavailable');
+  ctx.scale(S, S);
 
-  ctx.fillStyle = d.bgColor;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = doc.bg;
+  ctx.fillRect(0, 0, page.w, page.h);
 
   // Border / frame
-  ctx.strokeStyle = d.borderColor;
-  if (d.borderStyle === 'simple' || d.borderStyle === 'double' || d.borderStyle === 'decorative') {
-    ctx.lineWidth = d.borderStyle === 'simple' ? 6 : 4;
-    ctx.strokeRect(48, 48, W - 96, H - 96);
+  ctx.strokeStyle = doc.borderColor;
+  const inset = 38;
+  if (doc.border !== 'none') {
+    ctx.lineWidth = doc.border === 'simple' ? 5 : 3.5;
+    ctx.strokeRect(inset, inset, page.w - inset * 2, page.h - inset * 2);
   }
-  if (d.borderStyle === 'double' || d.borderStyle === 'decorative') {
-    ctx.lineWidth = 2;
-    ctx.strokeRect(66, 66, W - 132, H - 132);
+  if (doc.border === 'double' || doc.border === 'decorative') {
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(inset + 15, inset + 15, page.w - (inset + 15) * 2, page.h - (inset + 15) * 2);
   }
-  if (d.borderStyle === 'decorative') {
-    // Corner ornaments: L brackets with a small diamond at each corner.
-    ctx.lineWidth = 7;
-    ctx.fillStyle = d.borderColor;
-    const L = 110; const inset = 48;
+  if (doc.border === 'decorative') {
+    ctx.lineWidth = 6;
+    ctx.fillStyle = doc.borderColor;
+    const L = 92;
     const corners: [number, number, number, number][] = [
-      [inset, inset, 1, 1], [W - inset, inset, -1, 1],
-      [inset, H - inset, 1, -1], [W - inset, H - inset, -1, -1],
+      [inset, inset, 1, 1], [page.w - inset, inset, -1, 1],
+      [inset, page.h - inset, 1, -1], [page.w - inset, page.h - inset, -1, -1],
     ];
     for (const [x, y, sx, sy] of corners) {
       ctx.beginPath();
       ctx.moveTo(x + sx * L, y); ctx.lineTo(x, y); ctx.lineTo(x, y + sy * L);
       ctx.stroke();
       ctx.save();
-      ctx.translate(x + sx * 30, y + sy * 30);
+      ctx.translate(x + sx * 26, y + sy * 26);
       ctx.rotate(Math.PI / 4);
-      ctx.fillRect(-11, -11, 22, 22);
+      ctx.fillRect(-9, -9, 18, 18);
       ctx.restore();
     }
   }
 
-  const weight = d.bold ? 700 : 400;
-  const maxWidth = W - MARGIN * 2;
-  const top = 150; const bottom = H - 130;
-  const title = d.title.trim();
-  const paragraphs = d.body.split('\n');
-
-  // Lay out at a scale, shrinking until heading + body fit the page.
-  let scale = 2.4; // preview px -> canvas px
-  let headingPx = 0; let bodyPx = 0; let lineH = 0;
-  let headingLines: string[] = []; let bodyLines: string[] = [];
-  for (let attempt = 0; attempt < 40; attempt++) {
-    headingPx = d.headingSize * scale;
-    bodyPx = d.bodySize * scale;
-    lineH = bodyPx * d.lineSpacing;
-    ctx.font = `700 ${headingPx}px ${NASTALIQ}`;
-    headingLines = title ? wrapParagraph(ctx, title, maxWidth) : [];
-    ctx.font = `${weight} ${bodyPx}px ${NASTALIQ}`;
-    bodyLines = paragraphs.flatMap((p) => wrapParagraph(ctx, p, maxWidth));
-    const headingH = headingLines.length ? headingLines.length * headingPx * 1.9 + 30 : 0;
-    if (top + headingH + bodyLines.length * lineH <= bottom || scale <= 0.55) break;
-    scale *= 0.94;
-  }
-
-  ctx.fillStyle = d.textColor;
-  ctx.direction = 'rtl';
-  ctx.textBaseline = 'middle';
-  let y = top;
-
-  if (headingLines.length) {
-    ctx.font = `700 ${headingPx}px ${NASTALIQ}`;
-    ctx.textAlign = 'center';
-    for (const line of headingLines) {
-      y += headingPx * 0.95;
-      ctx.fillText(line, W / 2, y);
-      y += headingPx * 0.95;
+  for (const el of doc.elements) {
+    const h = elHeight(el);
+    ctx.save();
+    ctx.globalAlpha = el.opacity;
+    ctx.translate(el.x + el.w / 2, el.y + h / 2);
+    ctx.rotate((el.rotation * Math.PI) / 180);
+    if (el.kind === 'image') {
+      const img = await loadImage(el.src);
+      ctx.drawImage(img, -el.w / 2, -h / 2, el.w, h);
+    } else {
+      ctx.font = `${el.bold ? 700 : 400} ${el.fontSize}px ${NASTALIQ}`;
+      ctx.direction = 'rtl';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = el.align;
+      if (el.shadow) {
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = el.fontSize * 0.14;
+        ctx.shadowOffsetY = el.fontSize * 0.07;
+      }
+      const x = el.align === 'right' ? el.w / 2 : el.align === 'left' ? -el.w / 2 : 0;
+      const lineH = el.fontSize * LINE_HEIGHT;
+      wrapLines(el).forEach((line, i) => {
+        if (!line) return;
+        const y = -h / 2 + lineH * (i + 0.5);
+        if (el.stroke) {
+          ctx.lineWidth = Math.max(1, el.fontSize / 16);
+          ctx.strokeStyle = '#ffffff';
+          ctx.strokeText(line, x, y);
+        }
+        ctx.fillStyle = el.color;
+        ctx.fillText(line, x, y);
+      });
     }
-    y += 30;
-  }
-
-  ctx.font = `${weight} ${bodyPx}px ${NASTALIQ}`;
-  ctx.textAlign = d.align;
-  const x = d.align === 'right' ? W - MARGIN : d.align === 'left' ? MARGIN : W / 2;
-  for (const line of bodyLines) {
-    y += lineH / 2;
-    if (line) ctx.fillText(line, x, y);
-    y += lineH / 2;
+    ctx.restore();
   }
 
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('png failed'))), 'image/png'));
-}
-
-/** Print only the designed page on A4, keeping its colours and frame. */
-function printDesignerPage() {
-  const source = document.getElementById('designer-page');
-  if (!source) return;
-  document.body.dataset.printSize = 'designer';
-  let style = document.getElementById('dh-page-size') as HTMLStyleElement | null;
-  if (!style) {
-    style = document.createElement('style');
-    style.id = 'dh-page-size';
-    document.head.appendChild(style);
-  }
-  style.textContent = '@page { size: A4; margin: 10mm; }';
-  const clone = source.cloneNode(true) as HTMLElement;
-  clone.removeAttribute('id');
-  clone.classList.add('dh-designer-clone');
-  document.body.appendChild(clone);
-  const cleanup = () => {
-    delete document.body.dataset.printSize;
-    style?.remove();
-    clone.remove();
-    window.removeEventListener('afterprint', cleanup);
-  };
-  window.addEventListener('afterprint', cleanup);
-  window.print();
 }
 
 function Swatches({ colors, value, onPick }: {
@@ -218,203 +252,581 @@ function Swatches({ colors, value, onPick }: {
   );
 }
 
+interface DragState {
+  mode: 'move' | 'resize' | 'rotate';
+  id: string; startX: number; startY: number;
+  orig: El; centerX: number; centerY: number;
+  startDist: number; startAngle: number; snapshot: string;
+}
+
 export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const { t } = ctx;
-  const [draft, setDraft] = useState<DesignerDraft>(loadDraft);
+  const [doc, setDoc] = useState<Doc>(loadDoc);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [past, setPast] = useState<string[]>([]);
+  const [future, setFuture] = useState<string[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [scale, setScale] = useState(0.35);
 
-  // Keep the design on this device so leaving the page never loses it.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const burstSnapshot = useRef<string | null>(null);
+  const lastTap = useRef<{ id: string; time: number }>({ id: '', time: 0 });
+  const docRef = useRef(doc);
+  docRef.current = doc;
+
+  const page = PAGE_SIZES[doc.size];
+  const selected = doc.elements.find((e) => e.id === selectedId) ?? null;
+
+  // Preview scale follows the phone/container width.
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
-  }, [draft]);
+    const node = wrapRef.current;
+    if (!node) return;
+    const update = () => setScale(node.clientWidth / PAGE_SIZES.a4.w);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, []);
 
-  const set = (patch: Partial<DesignerDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  const hasText = Boolean(draft.title.trim() || draft.body.trim());
+  // Draft auto-save (images are compressed on upload; ignore quota errors).
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(doc)); } catch { /* full */ }
+  }, [doc]);
 
+  const pushHistory = (snapshot: string) => {
+    setPast((p) => [...p.slice(-49), snapshot]);
+    setFuture([]);
+  };
+  /** Apply a change as one undoable step. */
+  const commit = (next: Doc) => { pushHistory(JSON.stringify(docRef.current)); setDoc(next); };
+  const patchDoc = (patch: Partial<Doc>) => commit({ ...docRef.current, ...patch });
+  const patchEl = (id: string, patch: Partial<TextEl> & Partial<ImageEl>) =>
+    commit({
+      ...docRef.current,
+      elements: docRef.current.elements.map((e) => (e.id === id ? { ...e, ...patch } as El : e)),
+    });
+  /** Live change during a slider drag; history is recorded once at the end. */
+  const livePatchEl = (id: string, patch: Partial<TextEl> & Partial<ImageEl>) => {
+    if (!burstSnapshot.current) burstSnapshot.current = JSON.stringify(docRef.current);
+    setDoc((d) => ({
+      ...d,
+      elements: d.elements.map((e) => (e.id === id ? { ...e, ...patch } as El : e)),
+    }));
+  };
+  const endBurst = () => {
+    if (burstSnapshot.current && burstSnapshot.current !== JSON.stringify(docRef.current)) {
+      pushHistory(burstSnapshot.current);
+    }
+    burstSnapshot.current = null;
+  };
+
+  const undo = () => {
+    if (!past.length) return;
+    const prev = past[past.length - 1];
+    setPast(past.slice(0, -1));
+    setFuture((f) => [JSON.stringify(docRef.current), ...f]);
+    setDoc(JSON.parse(prev) as Doc);
+    setSelectedId(null);
+  };
+  const redo = () => {
+    if (!future.length) return;
+    const [next, ...rest] = future;
+    setFuture(rest);
+    setPast((p) => [...p, JSON.stringify(docRef.current)]);
+    setDoc(JSON.parse(next) as Doc);
+    setSelectedId(null);
+  };
+
+  const addText = () => {
+    const offset = (doc.elements.length % 5) * 60;
+    const el = textEl({ y: Math.min(page.h - 260, 220 + offset) });
+    commit({ ...doc, elements: [...doc.elements, el] });
+    setSelectedId(el.id);
+    setEditingId(el.id);
+    setEditText(el.text);
+  };
+
+  const addImage = async (file: File) => {
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await loadImage(url);
+      URL.revokeObjectURL(url);
+      // Cap size + JPEG-compress so localStorage draft stays small.
+      const maxDim = 1200;
+      const ratio = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * ratio);
+      c.height = Math.round(img.naturalHeight * ratio);
+      c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+      const src = c.toDataURL('image/jpeg', 0.85);
+      const w = 520;
+      const el: ImageEl = {
+        id: uid(), kind: 'image', src, w,
+        h: Math.round((w * img.naturalHeight) / img.naturalWidth),
+        x: (page.w - w) / 2, y: Math.max(60, page.h / 2 - 220),
+        rotation: 0, opacity: 1,
+      };
+      commit({ ...docRef.current, elements: [...docRef.current.elements, el] });
+      setSelectedId(el.id);
+    } catch { setFailed(true); }
+  };
+
+  const applyTemplate = (tpl: (typeof TEMPLATES)[number]) => {
+    const elements: El[] = [
+      textEl({ text: tpl.title, x: 100, y: 110, w: 800, fontSize: 88, bold: true }),
+      textEl({ text: tpl.body, x: 110, y: 380, w: 780, fontSize: 54, align: 'right' }),
+    ];
+    commit({ ...doc, size: 'a4', elements });
+    setSelectedId(null);
+  };
+
+  const duplicate = (el: El) => {
+    const copy = { ...el, id: uid(), x: el.x + 40, y: el.y + 40 } as El;
+    commit({ ...doc, elements: [...doc.elements, copy] });
+    setSelectedId(copy.id);
+  };
+  const removeEl = (id: string) => {
+    commit({ ...doc, elements: doc.elements.filter((e) => e.id !== id) });
+    setSelectedId(null);
+  };
+  const reorder = (id: string, dir: 1 | -1) => {
+    const idx = doc.elements.findIndex((e) => e.id === id);
+    const swap = idx + dir;
+    if (idx < 0 || swap < 0 || swap >= doc.elements.length) return;
+    const elements = [...doc.elements];
+    [elements[idx], elements[swap]] = [elements[swap], elements[idx]];
+    commit({ ...doc, elements });
+  };
+
+  // ---- Direct manipulation (touch + mouse via pointer events) ----
+  const toVirtual = (e: RPointerEvent) => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return { x: (e.clientX - rect.left) / scale, y: (e.clientY - rect.top) / scale };
+  };
+
+  const startDrag = (e: RPointerEvent, el: El, mode: DragState['mode']) => {
+    e.stopPropagation();
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    setSelectedId(el.id);
+    const p = toVirtual(e);
+    const centerX = el.x + el.w / 2;
+    const centerY = el.y + elHeight(el) / 2;
+    dragRef.current = {
+      mode, id: el.id, startX: p.x, startY: p.y, orig: { ...el },
+      centerX, centerY,
+      startDist: Math.max(1, Math.hypot(p.x - centerX, p.y - centerY)),
+      startAngle: Math.atan2(p.y - centerY, p.x - centerX),
+      snapshot: JSON.stringify(docRef.current),
+    };
+  };
+
+  const onDragMove = (e: RPointerEvent) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const p = toVirtual(e);
+    const dx = p.x - drag.startX; const dy = p.y - drag.startY;
+    const orig = drag.orig;
+    let patch: Partial<TextEl> & Partial<ImageEl> = {};
+    if (drag.mode === 'move') {
+      patch = {
+        x: Math.min(page.w - 60, Math.max(-orig.w + 60, orig.x + dx)),
+        y: Math.min(page.h - 40, Math.max(-40, orig.y + dy)),
+      };
+    } else if (drag.mode === 'resize') {
+      const dist = Math.hypot(p.x - drag.centerX, p.y - drag.centerY);
+      const f = Math.min(4, Math.max(0.2, dist / drag.startDist));
+      if (orig.kind === 'text') {
+        const w = Math.min(1400, Math.max(140, orig.w * f));
+        patch = { w, fontSize: Math.min(220, Math.max(16, orig.fontSize * (w / orig.w))) };
+      } else {
+        const w = Math.min(1400, Math.max(80, orig.w * f));
+        patch = { w, h: orig.h * (w / orig.w) };
+      }
+    } else {
+      const angle = Math.atan2(p.y - drag.centerY, p.x - drag.centerX);
+      let rotation = orig.rotation + ((angle - drag.startAngle) * 180) / Math.PI;
+      rotation = ((rotation + 540) % 360) - 180;
+      if (Math.abs(rotation) < 4) rotation = 0;
+      patch = { rotation: Math.round(rotation) };
+    }
+    setDoc((d) => ({
+      ...d,
+      elements: d.elements.map((el) => (el.id === drag.id ? { ...el, ...patch } as El : el)),
+    }));
+  };
+
+  const endDrag = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag) return;
+    const changed = drag.snapshot !== JSON.stringify(docRef.current);
+    if (changed) pushHistory(drag.snapshot);
+    // Double-tap a text box (touch has no dblclick) opens the editor.
+    if (drag.mode === 'move' && !changed && drag.orig.kind === 'text') {
+      const now = Date.now();
+      if (lastTap.current.id === drag.id && now - lastTap.current.time < 400) {
+        setEditingId(drag.id);
+        setEditText(drag.orig.text);
+        lastTap.current = { id: '', time: 0 };
+      } else {
+        lastTap.current = { id: drag.id, time: now };
+      }
+    }
+  };
+
+  // ---- Export ----
+  const downloadBlob = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'urdu-designer.png'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
   const download = async () => {
     if (busy) return;
     setBusy(true); setFailed(false);
-    try {
-      const blob = await renderPagePng(draft);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = 'urdu-designer.png'; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch { setFailed(true); } finally { setBusy(false); }
+    try { downloadBlob(await renderPng(doc)); }
+    catch { setFailed(true); } finally { setBusy(false); }
   };
-
   const share = async () => {
     if (busy) return;
     setBusy(true); setFailed(false);
     try {
-      const blob = await renderPagePng(draft);
+      const blob = await renderPng(doc);
       const file = new File([blob], 'urdu-designer.png', { type: 'image/png' });
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: draft.title.trim() || t.urduDesigner });
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = 'urdu-designer.png'; a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-      }
+        await navigator.share({ files: [file], title: t.urduDesigner });
+      } else downloadBlob(blob);
     } catch (err) {
-      // Cancelling the share sheet is not a failure.
       if (!(err instanceof DOMException && err.name === 'AbortError')) setFailed(true);
     } finally { setBusy(false); }
+  };
+  const print = async () => {
+    if (busy) return;
+    setBusy(true); setFailed(false);
+    try {
+      const blob = await renderPng(doc);
+      const url = URL.createObjectURL(blob);
+      document.body.dataset.printSize = 'designer';
+      let style = document.getElementById('dh-page-size') as HTMLStyleElement | null;
+      if (!style) {
+        style = document.createElement('style');
+        style.id = 'dh-page-size';
+        document.head.appendChild(style);
+      }
+      style.textContent = `@page { size: A4 ${page.w > page.h ? 'landscape' : 'portrait'}; margin: 10mm; }`;
+      const clone = document.createElement('div');
+      clone.className = 'dh-designer-clone';
+      const img = document.createElement('img');
+      img.src = url;
+      img.style.width = '100%';
+      clone.appendChild(img);
+      document.body.appendChild(clone);
+      const cleanup = () => {
+        delete document.body.dataset.printSize;
+        style?.remove();
+        clone.remove();
+        URL.revokeObjectURL(url);
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+      await loadImage(url).catch(() => undefined);
+      window.print();
+      setTimeout(cleanup, 60000);
+    } catch { setFailed(true); } finally { setBusy(false); }
   };
 
   const borderCss: Record<BorderStyle, string> = {
     none: 'none',
-    simple: `3px solid ${draft.borderColor}`,
-    double: `5px double ${draft.borderColor}`,
-    decorative: `3px solid ${draft.borderColor}`,
+    simple: `${Math.max(2, 5 * scale)}px solid ${doc.borderColor}`,
+    double: `${Math.max(3, 7 * scale)}px double ${doc.borderColor}`,
+    decorative: `${Math.max(2, 3.5 * scale)}px solid ${doc.borderColor}`,
   };
-  const alignBtn = (value: Align, Icon: typeof AlignRight, label: string) => (
-    <button type="button" aria-label={label} title={label} onClick={() => set({ align: value })}
-      className={`rounded-lg px-3 py-2 ${draft.align === value ? 'bg-green-700 text-white' : 'bg-white text-slate-700'}`}>
-      <Icon size={17} />
-    </button>
-  );
+  const sizeLabel = (key: PageSizeKey) =>
+    key === 'a4' ? t.sizeA4 : key === 'square' ? t.sizeSquare : key;
+  const toolBtn = 'flex flex-col items-center gap-0.5 rounded-lg bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700 shadow-sm active:bg-green-50 disabled:opacity-40';
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
-      <Card>
-        <div className="space-y-4">
+    <div className="mx-auto max-w-3xl space-y-3">
+      {/* Top actions */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn onClick={addText}><Type size={16} />{t.addText}</Btn>
+        <Btn variant="soft" onClick={() => fileRef.current?.click()}>
+          <ImagePlus size={16} />{t.galleryPic}
+        </Btn>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void addImage(f);
+            e.target.value = '';
+          }} />
+        <span className="flex-1" />
+        <button type="button" className={toolBtn} disabled={!past.length} onClick={undo}
+          aria-label={t.undo}><Undo2 size={17} />{t.undo}</button>
+        <button type="button" className={toolBtn} disabled={!future.length} onClick={redo}
+          aria-label={t.redo}><Redo2 size={17} />{t.redo}</button>
+      </div>
+
+      {/* Canvas */}
+      <div ref={wrapRef} dir="ltr"
+        className="relative mx-auto w-full max-w-[560px] select-none overflow-hidden shadow-md"
+        style={{
+          height: page.h * scale, backgroundColor: doc.bg,
+          border: borderCss[doc.border], boxSizing: 'border-box',
+        }}
+        onPointerDown={() => setSelectedId(null)}
+        onPointerMove={onDragMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}>
+        {doc.border === 'decorative' && (
+          <>
+            <div className="pointer-events-none absolute"
+              style={{
+                inset: 53 * scale, border: `${Math.max(1, 1.8 * scale)}px solid ${doc.borderColor}`,
+              }} />
+            {(['top-0 left-0 border-t-4 border-l-4', 'top-0 right-0 border-t-4 border-r-4',
+              'bottom-0 left-0 border-b-4 border-l-4', 'bottom-0 right-0 border-b-4 border-r-4'] as const)
+              .map((pos) => (
+                <span key={pos} className={`pointer-events-none absolute ${pos}`}
+                  style={{
+                    width: 92 * scale, height: 92 * scale,
+                    margin: 38 * scale, borderColor: doc.borderColor,
+                  }} />
+              ))}
+          </>
+        )}
+
+        {doc.elements.length === 0 && (
+          <div dir="rtl" className="pointer-events-none absolute inset-0 flex items-center justify-center p-8 text-center text-slate-400"
+            style={{ fontFamily: NASTALIQ, fontSize: 20, lineHeight: 2.2 }}>
+            {t.designerEmptyHint}
+          </div>
+        )}
+
+        {doc.elements.map((el) => {
+          const isSel = el.id === selectedId;
+          const h = elHeight(el);
+          return (
+            <div key={el.id}
+              className="absolute cursor-move"
+              style={{
+                left: el.x * scale, top: el.y * scale, width: el.w * scale,
+                height: h * scale, opacity: el.opacity,
+                transform: `rotate(${el.rotation}deg)`,
+                outline: isSel ? '2px dashed #15803d' : 'none',
+                outlineOffset: 4, touchAction: 'none',
+              }}
+              onPointerDown={(e) => startDrag(e, el, 'move')}
+              onDoubleClick={() => {
+                if (el.kind === 'text') { setEditingId(el.id); setEditText(el.text); }
+              }}>
+              {el.kind === 'image' ? (
+                <img src={el.src} alt="" draggable={false}
+                  className="pointer-events-none h-full w-full object-fill" />
+              ) : (
+                <div dir="rtl" className="pointer-events-none whitespace-pre-wrap break-words"
+                  style={{
+                    fontFamily: NASTALIQ, fontSize: el.fontSize * scale,
+                    lineHeight: LINE_HEIGHT, textAlign: el.align,
+                    fontWeight: el.bold ? 700 : 400, color: el.color,
+                    textShadow: el.shadow
+                      ? `${el.fontSize * scale * 0.03}px ${el.fontSize * scale * 0.07}px ${el.fontSize * scale * 0.14}px rgba(0,0,0,0.45)`
+                      : undefined,
+                    WebkitTextStroke: el.stroke
+                      ? `${Math.max(0.6, (el.fontSize * scale) / 16)}px #ffffff` : undefined,
+                  }}>
+                  {el.text}
+                </div>
+              )}
+              {isSel && (
+                <>
+                  <button type="button" aria-label={t.stroke}
+                    className="absolute -top-10 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full bg-green-700 text-white shadow"
+                    style={{ touchAction: 'none' }}
+                    onPointerDown={(e) => startDrag(e, el, 'rotate')}>
+                    <RotateCw size={15} />
+                  </button>
+                  <button type="button" aria-label={t.fontSize}
+                    className="absolute -bottom-4 -right-4 h-9 w-9 rounded-full border-2 border-green-700 bg-white shadow"
+                    style={{ touchAction: 'none' }}
+                    onPointerDown={(e) => startDrag(e, el, 'resize')} />
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-center text-xs text-slate-500">{t.designerTapHint}</p>
+
+      {/* Selected element toolbar */}
+      {selected && (
+        <Card className="!p-3">
+          <div className="flex flex-wrap gap-1.5">
+            {selected.kind === 'text' && (
+              <>
+                <button type="button" className={toolBtn}
+                  onClick={() => { setEditingId(selected.id); setEditText(selected.text); }}>
+                  <Pencil size={17} />{t.editText}
+                </button>
+                <button type="button" aria-label={t.bold}
+                  className={`${toolBtn} ${selected.bold ? '!bg-green-700 !text-white' : ''}`}
+                  onClick={() => patchEl(selected.id, { bold: !selected.bold })}>
+                  <Bold size={17} />{t.bold}
+                </button>
+                {([['right', AlignRight, t.alignRight], ['center', AlignCenter, t.alignCenter],
+                  ['left', AlignLeft, t.alignLeft]] as const).map(([value, Icon, label]) => (
+                  <button key={value} type="button" aria-label={label}
+                    className={`${toolBtn} ${selected.align === value ? '!bg-green-700 !text-white' : ''}`}
+                    onClick={() => patchEl(selected.id, { align: value })}>
+                    <Icon size={17} />{label}
+                  </button>
+                ))}
+                <button type="button" aria-label={t.stroke}
+                  className={`${toolBtn} ${selected.stroke ? '!bg-green-700 !text-white' : ''}`}
+                  onClick={() => patchEl(selected.id, { stroke: !selected.stroke })}>
+                  <Type size={17} />{t.stroke}
+                </button>
+                <button type="button" aria-label={t.shadow}
+                  className={`${toolBtn} ${selected.shadow ? '!bg-green-700 !text-white' : ''}`}
+                  onClick={() => patchEl(selected.id, { shadow: !selected.shadow })}>
+                  <Type size={17} className="opacity-50" />{t.shadow}
+                </button>
+              </>
+            )}
+            <button type="button" className={toolBtn} onClick={() => duplicate(selected)}>
+              <Copy size={17} />{t.duplicate}
+            </button>
+            <button type="button" className={toolBtn} onClick={() => reorder(selected.id, 1)}>
+              <BringToFront size={17} />{t.bringForward}
+            </button>
+            <button type="button" className={toolBtn} onClick={() => reorder(selected.id, -1)}>
+              <SendToBack size={17} />{t.sendBackward}
+            </button>
+            <button type="button" className={`${toolBtn} !text-red-600`}
+              onClick={() => removeEl(selected.id)}>
+              <Trash2 size={17} />{t.delete}
+            </button>
+          </div>
+
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {selected.kind === 'text' && (
+              <div>
+                <label>{t.fontSize} ({Math.round(selected.fontSize)})</label>
+                <input type="range" min={20} max={160} step={1} value={selected.fontSize}
+                  className="!p-0 accent-green-700"
+                  onChange={(e) => livePatchEl(selected.id, { fontSize: Number(e.target.value) })}
+                  onPointerUp={endBurst} onBlur={endBurst} />
+              </div>
+            )}
+            <div>
+              <label>{t.opacity} ({Math.round(selected.opacity * 100)}%)</label>
+              <input type="range" min={10} max={100} step={1} value={selected.opacity * 100}
+                className="!p-0 accent-green-700"
+                onChange={(e) => livePatchEl(selected.id, { opacity: Number(e.target.value) / 100 })}
+                onPointerUp={endBurst} onBlur={endBurst} />
+            </div>
+            {selected.kind === 'text' && (
+              <div>
+                <label>{t.textColour}</label>
+                <Swatches colors={TEXT_COLORS} value={selected.color}
+                  onPick={(c) => patchEl(selected.id, { color: c })} />
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {/* Page settings */}
+      <Card className="!p-3">
+        <div className="space-y-3">
           <div>
-            <label>{t.designerTemplates}</label>
-            <div className="flex flex-wrap gap-2">
-              {TEMPLATES.map((tpl) => (
-                <Btn key={tpl.key} variant="soft"
-                  onClick={() => set({ title: tpl.title, body: tpl.body })}>
-                  {t[tpl.key]}
-                </Btn>
+            <label>{t.pageSize}</label>
+            <div className="flex flex-wrap gap-1.5" dir="ltr">
+              {SIZE_ORDER.map((key) => (
+                <button key={key} type="button"
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold shadow-sm ${
+                    doc.size === key ? 'bg-green-700 text-white' : 'bg-white text-slate-700'}`}
+                  onClick={() => patchDoc({ size: key })}>
+                  {sizeLabel(key)}
+                </button>
               ))}
             </div>
-            <p className="mt-1 text-xs text-slate-500">{t.designerTemplateHint}</p>
           </div>
-
-          <Field label={t.designerTitle}>
-            <input dir="rtl" value={draft.title} placeholder="اہم اطلاع"
-              style={{ fontFamily: NASTALIQ, lineHeight: 2 }}
-              onChange={(e) => set({ title: e.target.value })} />
-          </Field>
-          <Field label={t.designerBody}>
-            <textarea dir="rtl" rows={7} value={draft.body}
-              placeholder="یہاں اردو میں لکھیں…"
-              style={{ fontFamily: NASTALIQ, fontSize: 18, lineHeight: 2.2 }}
-              onChange={(e) => set({ body: e.target.value })} />
-          </Field>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label={`${t.fontSize} (${draft.bodySize})`}>
-              <input type="range" min={16} max={48} step={1} value={draft.bodySize}
-                className="!p-0 accent-green-700"
-                onChange={(e) => set({ bodySize: Number(e.target.value) })} />
-            </Field>
-            <Field label={`${t.headingSize} (${draft.headingSize})`}>
-              <input type="range" min={28} max={72} step={1} value={draft.headingSize}
-                className="!p-0 accent-green-700"
-                onChange={(e) => set({ headingSize: Number(e.target.value) })} />
-            </Field>
-            <Field label={`${t.lineSpacing} (${draft.lineSpacing.toFixed(1)})`}>
-              <input type="range" min={1.8} max={3} step={0.1} value={draft.lineSpacing}
-                className="!p-0 accent-green-700"
-                onChange={(e) => set({ lineSpacing: Number(e.target.value) })} />
-            </Field>
-          </div>
-
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label>{t.alignment}</label>
-              <div className="flex overflow-hidden rounded-lg border border-slate-300" dir="ltr">
-                {alignBtn('left', AlignLeft, t.alignLeft)}
-                {alignBtn('center', AlignCenter, t.alignCenter)}
-                {alignBtn('right', AlignRight, t.alignRight)}
-              </div>
+              <label>{t.pageColour}</label>
+              <Swatches colors={BG_COLORS} value={doc.bg} onPick={(c) => patchDoc({ bg: c })} />
             </div>
-            <Btn variant={draft.bold ? 'primary' : 'ghost'} onClick={() => set({ bold: !draft.bold })}>
-              <Bold size={16} />{t.bold}
-            </Btn>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div><label>{t.textColour}</label>
-              <Swatches colors={TEXT_COLORS} value={draft.textColor} onPick={(c) => set({ textColor: c })} /></div>
-            <div><label>{t.pageColour}</label>
-              <Swatches colors={BG_COLORS} value={draft.bgColor} onPick={(c) => set({ bgColor: c })} /></div>
-            <Field label={t.borderStyle}>
-              <select value={draft.borderStyle}
-                onChange={(e) => set({ borderStyle: e.target.value as BorderStyle })}>
+            <div>
+              <label>{t.borderColour}</label>
+              <Swatches colors={BORDER_COLORS} value={doc.borderColor}
+                onPick={(c) => patchDoc({ borderColor: c })} />
+            </div>
+            <div>
+              <label>{t.borderStyle}</label>
+              <select value={doc.border}
+                onChange={(e) => patchDoc({ border: e.target.value as BorderStyle })}>
                 <option value="none">{t.borderNone}</option>
                 <option value="simple">{t.borderSimple}</option>
                 <option value="double">{t.borderDouble}</option>
                 <option value="decorative">{t.borderDecorative}</option>
               </select>
-            </Field>
-            <div><label>{t.borderColour}</label>
-              <Swatches colors={BORDER_COLORS} value={draft.borderColor} onPick={(c) => set({ borderColor: c })} /></div>
-          </div>
-
-          <Btn variant="ghost" disabled={!hasText}
-            onClick={() => set({ title: '', body: '' })}>
-            <Eraser size={16} />{t.designerClear}
-          </Btn>
-        </div>
-      </Card>
-
-      <Card>
-        <h3 className="mb-3 font-bold">{t.designerPreview}</h3>
-        <div id="designer-page" dir="rtl" className="relative mx-auto w-full max-w-[520px] overflow-hidden shadow-sm"
-          style={{
-            backgroundColor: draft.bgColor, color: draft.textColor,
-            border: borderCss[draft.borderStyle],
-            minHeight: 520, padding: '36px 30px 44px',
-            fontFamily: NASTALIQ,
-            WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact',
-          }}>
-          {draft.borderStyle === 'decorative' && (
-            <>
-              <div className="pointer-events-none absolute inset-[7px]"
-                style={{ border: `1.5px solid ${draft.borderColor}` }} />
-              {(['top-0 start-0 border-t-4 border-s-4', 'top-0 end-0 border-t-4 border-e-4',
-                'bottom-0 start-0 border-b-4 border-s-4', 'bottom-0 end-0 border-b-4 border-e-4'] as const)
-                .map((pos) => (
-                  <span key={pos} className={`pointer-events-none absolute h-12 w-12 ${pos}`}
-                    style={{ borderColor: draft.borderColor }} />
-                ))}
-            </>
-          )}
-          {draft.title.trim() && (
-            <div className="relative mb-2 text-center font-bold"
-              style={{ fontSize: draft.headingSize, lineHeight: 1.9 }}>
-              {draft.title}
             </div>
-          )}
-          <div className="relative whitespace-pre-wrap break-words"
-            style={{
-              fontSize: draft.bodySize, lineHeight: draft.lineSpacing,
-              textAlign: draft.align, fontWeight: draft.bold ? 700 : 400,
-            }}>
-            {draft.body.trim() ? draft.body : (
-              <span className="text-slate-400" style={{ fontSize: 20 }}>{t.designerHint}</span>
-            )}
+          </div>
+          <div>
+            <label>{t.designerTemplates}</label>
+            <div className="flex flex-wrap gap-2">
+              {TEMPLATES.map((tpl) => (
+                <Btn key={tpl.key} variant="soft" onClick={() => applyTemplate(tpl)}>
+                  {t[tpl.key]}
+                </Btn>
+              ))}
+              <Btn variant="ghost" disabled={!doc.elements.length}
+                onClick={() => { patchDoc({ elements: [] }); setSelectedId(null); }}>
+                <Eraser size={16} />{t.newPage}
+              </Btn>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">{t.designerTemplateHint}</p>
           </div>
         </div>
-
-        <div className="no-print mt-4 flex flex-wrap justify-center gap-2">
-          <Btn disabled={!hasText || busy} onClick={download}>
-            <Download size={16} />{t.downloadImage}
-          </Btn>
-          <Btn variant="soft" disabled={!hasText || busy} onClick={share}>
-            <Share2 size={16} />{t.share}
-          </Btn>
-          <Btn variant="soft" disabled={!hasText} onClick={printDesignerPage}>
-            <Printer size={16} />{t.print} A4
-          </Btn>
-        </div>
-        {failed && <p className="mt-2 text-center text-xs text-red-600">{t.error}</p>}
       </Card>
+
+      {/* Export */}
+      <div className="flex flex-wrap justify-center gap-2 pb-2">
+        <Btn disabled={!doc.elements.length || busy} onClick={download}>
+          <Download size={16} />{t.downloadImage}
+        </Btn>
+        <Btn variant="soft" disabled={!doc.elements.length || busy} onClick={share}>
+          <Share2 size={16} />{t.share}
+        </Btn>
+        <Btn variant="soft" disabled={!doc.elements.length || busy} onClick={print}>
+          <Printer size={16} />{t.print} A4
+        </Btn>
+      </div>
+      {failed && <p className="text-center text-xs text-red-600">{t.error}</p>}
+
+      {/* Text editor sheet */}
+      {editingId && (
+        <Modal title={t.editText} onClose={() => setEditingId(null)}>
+          <textarea dir="rtl" rows={6} autoFocus value={editText}
+            placeholder="یہاں اردو میں لکھیں…"
+            style={{ fontFamily: NASTALIQ, fontSize: 20, lineHeight: 2.2 }}
+            onChange={(e) => setEditText(e.target.value)} />
+          <div className="mt-3 flex gap-2">
+            <Btn onClick={() => {
+              patchEl(editingId, { text: editText });
+              setEditingId(null);
+            }}>{t.done}</Btn>
+            <Btn variant="ghost" onClick={() => setEditingId(null)}>{t.cancel}</Btn>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
