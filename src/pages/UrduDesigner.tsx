@@ -538,6 +538,15 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const viewRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  // Pinch: two fingers ON an element resize that element (text gets
+  // bigger/smaller); two fingers on empty canvas zoom the page.
+  const pointersRef = useRef(new Map<number, { x: number; y: number; elId: string | null }>());
+  const pinchRef = useRef<{
+    kind: 'element' | 'page'; id?: string; startDist: number;
+    startZoom: number; orig?: El; snapshot?: string;
+  } | null>(null);
+  const pinchSuppressRef = useRef(false); // until every finger lifts
+  const panRef = useRef<{ id: number; x: number; y: number; sl: number; st: number } | null>(null);
   const burstSnapshot = useRef<string | null>(null);
   const lastTap = useRef<{ id: string; time: number }>({ id: '', time: 0 });
   const docRef = useRef(doc);
@@ -801,6 +810,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   };
 
   const onDragMove = (e: RPointerEvent) => {
+    if (pinchRef.current || pinchSuppressRef.current) return;
     const drag = dragRef.current;
     if (!drag) return;
     const p = toVirtual(e);
@@ -843,6 +853,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   };
 
   const endDrag = () => {
+    if (pinchRef.current || pinchSuppressRef.current) { dragRef.current = null; return; }
     const drag = dragRef.current;
     dragRef.current = null;
     if (!drag) return;
@@ -865,6 +876,114 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
         lastTap.current = { id: drag.id, time: now };
       }
     }
+  };
+
+  // ---- Pinch: on an element = resize it; on empty canvas = page zoom ----
+  const pinchDist = () => {
+    const pts = [...pointersRef.current.values()];
+    return pts.length < 2 ? 0 : Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  };
+
+  const onPinchDown = (e: RPointerEvent) => {
+    const elId = (e.target as HTMLElement).closest?.('[data-el-id]')
+      ?.getAttribute('data-el-id') ?? null;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY, elId });
+    if (pointersRef.current.size === 1 && !elId && viewRef.current) {
+      // One finger on empty canvas pans the zoomed viewport manually
+      // (touch-action is none so pinch events reach us, not the browser).
+      panRef.current = {
+        id: e.pointerId, x: e.clientX, y: e.clientY,
+        sl: viewRef.current.scrollLeft, st: viewRef.current.scrollTop,
+      };
+      try { viewRef.current.setPointerCapture(e.pointerId); } catch { /* noop */ }
+    }
+    if (pointersRef.current.size !== 2 || pinchRef.current) return;
+    // Second finger landed: stop it starting a drag/selection of its own.
+    e.stopPropagation();
+    e.preventDefault();
+    panRef.current = null;
+    // Cancel any one-finger drag already in progress, restoring the doc so
+    // the element does not jump.
+    let snapshot = JSON.stringify(docRef.current);
+    if (dragRef.current) {
+      snapshot = dragRef.current.snapshot;
+      setDoc(JSON.parse(snapshot) as Doc);
+      dragRef.current = null;
+    }
+    const pts = [...pointersRef.current.values()];
+    const targetId = pts[0].elId ?? pts[1].elId;
+    const orig = targetId
+      ? (JSON.parse(snapshot) as Doc).elements.find((el) => el.id === targetId)
+      : undefined;
+    pinchSuppressRef.current = true;
+    if (orig) {
+      setSelectedId(orig.id);
+      pinchRef.current = {
+        kind: 'element', id: orig.id, orig: { ...orig }, snapshot,
+        startDist: Math.max(10, pinchDist()), startZoom: zoom,
+      };
+    } else {
+      pinchRef.current = {
+        kind: 'page', startDist: Math.max(10, pinchDist()), startZoom: zoom,
+      };
+    }
+  };
+
+  const onPinchMove = (e: RPointerEvent) => {
+    const pt = pointersRef.current.get(e.pointerId);
+    if (pt) { pt.x = e.clientX; pt.y = e.clientY; }
+    const pinch = pinchRef.current;
+    if (pinch && pointersRef.current.size >= 2) {
+      e.stopPropagation();
+      e.preventDefault();
+      const ratio = pinchDist() / pinch.startDist;
+      if (pinch.kind === 'page') {
+        setZoom(Math.min(3, Math.max(0.6, pinch.startZoom * ratio)));
+      } else if (pinch.orig && pinch.id) {
+        const orig = pinch.orig;
+        let patch: ElPatch;
+        if (orig.kind === 'text') {
+          const f = Math.min(220 / orig.fontSize,
+            Math.max(14 / orig.fontSize, ratio));
+          const w = Math.min(1400, Math.max(140, orig.w * f));
+          patch = { w, fontSize: Math.min(220, Math.max(14, orig.fontSize * (w / orig.w))) };
+        } else {
+          const minW = orig.kind === 'table' ? 220 : 50;
+          const w = Math.min(1400, Math.max(minW, orig.w * ratio));
+          patch = { w, h: Math.max(8, orig.h * (w / orig.w)) };
+          if (orig.kind === 'table') {
+            patch.fontSize = Math.min(160, Math.max(14, orig.fontSize * (w / orig.w)));
+          }
+        }
+        const id = pinch.id;
+        setDoc((d) => ({
+          ...d,
+          elements: d.elements.map((el) => (el.id === id ? { ...el, ...patch } as El : el)),
+        }));
+      }
+      return;
+    }
+    if (pinchSuppressRef.current) { e.stopPropagation(); return; }
+    const pan = panRef.current;
+    if (pan && pan.id === e.pointerId && viewRef.current && !dragRef.current) {
+      viewRef.current.scrollLeft = pan.sl - (e.clientX - pan.x);
+      viewRef.current.scrollTop = pan.st - (e.clientY - pan.y);
+    }
+  };
+
+  const onPinchUp = (e: RPointerEvent) => {
+    pointersRef.current.delete(e.pointerId);
+    if (panRef.current?.id === e.pointerId) panRef.current = null;
+    const pinch = pinchRef.current;
+    if (pinch && pointersRef.current.size < 2) {
+      pinchRef.current = null;
+      // One undo step for the whole pinch.
+      if (pinch.kind === 'element' && pinch.snapshot
+        && pinch.snapshot !== JSON.stringify(docRef.current)) {
+        pushHistory(pinch.snapshot);
+      }
+    }
+    if (pointersRef.current.size === 0) pinchSuppressRef.current = false;
   };
 
   // ---- Export ----
@@ -999,7 +1118,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
        </div>
        <div className="flex flex-wrap items-center gap-1.5" dir="ltr">
         <button type="button" className={toolBtn} aria-label={t.zoomOut}
-          onClick={() => setZoom((z) => Math.max(1, Math.round((z - 0.25) * 100) / 100))}>
+          onClick={() => setZoom((z) => Math.max(0.6, Math.round((z - 0.25) * 100) / 100))}>
           <ZoomOut size={16} />{t.zoomOut}
         </button>
         <button type="button" className={`${toolBtn} ${zoom === 1 ? '!bg-green-700 !text-white' : ''}`}
@@ -1052,6 +1171,16 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       {/* Canvas viewport: whole page fits at zoom 1; zoomed = scroll/pan,
           while dragging an element still moves it (touchAction none there). */}
       <div ref={viewRef}
+        style={{ touchAction: 'none' }}
+        onPointerDownCapture={onPinchDown}
+        onPointerMoveCapture={onPinchMove}
+        onPointerUpCapture={onPinchUp}
+        onPointerCancelCapture={onPinchUp}
+        onWheel={(e) => {
+          if (!e.ctrlKey) return;
+          e.preventDefault();
+          setZoom((z) => Math.min(3, Math.max(0.6, z * Math.exp(-e.deltaY * 0.01))));
+        }}
         className={`w-full scroll-mt-[190px] overflow-auto rounded-xl bg-slate-200/60 transition-[height] lg:scroll-mt-28 ${
           fullScreen
             ? (selected ? (toolPanel ? 'h-[40dvh]' : 'h-[50dvh]') : 'h-[62dvh]')
@@ -1098,7 +1227,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
           const isSel = el.id === selectedId;
           const h = elHeight(el);
           return (
-            <div key={el.id}
+            <div key={el.id} data-el-id={el.id}
               className="absolute cursor-move"
               style={{
                 left: el.x * scale, top: el.y * scale, width: el.w * scale,
