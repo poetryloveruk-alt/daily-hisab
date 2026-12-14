@@ -24,8 +24,8 @@ jobs:
       - run: npm ci
       - run: npx tsc -b && npx vite build --base=/daily-hisab/
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://esatrriowiwwpvsyjxam.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_tLfDESAkbMOrQrf_3bgF0g_UZ6g6FKN
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
