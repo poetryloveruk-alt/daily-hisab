@@ -125,6 +125,17 @@ const en = {
   slipTotal: 'Total amount (optional)',
   slipTotalHint: 'Leave blank and the amounts in the lines are added automatically.',
   slipNamePhone: 'Name / phone (optional)', slipPreview: 'Slip preview', slipClear: 'Clear slip',
+  urduDesigner: 'Urdu Designer', designerTitle: 'Heading', designerBody: 'Page text',
+  designerTemplates: 'Ready templates', tplNotice: 'Notice', tplPriceList: 'Price list',
+  tplThanks: 'Thank-you message',
+  designerTemplateHint: 'Examples only — tap one, then change the words to your own.',
+  fontSize: 'Text size', headingSize: 'Heading size', lineSpacing: 'Line spacing',
+  alignment: 'Alignment', alignRight: 'Right', alignCenter: 'Centre', alignLeft: 'Left',
+  bold: 'Bold', textColour: 'Text colour', pageColour: 'Page colour',
+  borderStyle: 'Border / frame', borderNone: 'None', borderSimple: 'Simple',
+  borderDouble: 'Double', borderDecorative: 'Decorative', borderColour: 'Border colour',
+  downloadImage: 'Download image', designerPreview: 'Page preview',
+  designerClear: 'Clear page', designerHint: 'Write your Urdu page here…',
 };
 
 export type Dict = typeof en;
@@ -254,6 +265,17 @@ const ur: Dict = {
   slipTotal: 'کل رقم (اختیاری)',
   slipTotalHint: 'خالی چھوڑیں تو سطروں کی رقمیں خود جمع ہو جائیں گی۔',
   slipNamePhone: 'نام / فون (اختیاری)', slipPreview: 'پرچی کی جھلک', slipClear: 'پرچی صاف کریں',
+  urduDesigner: 'اردو ڈیزائنر', designerTitle: 'سرخی', designerBody: 'صفحے کا متن',
+  designerTemplates: 'تیار نمونے', tplNotice: 'اطلاع / اعلان', tplPriceList: 'قیمتوں کی فہرست',
+  tplThanks: 'شکریہ کا پیغام',
+  designerTemplateHint: 'یہ صرف مثالیں ہیں — ایک منتخب کریں، پھر الفاظ اپنے حساب سے بدل لیں۔',
+  fontSize: 'متن کا سائز', headingSize: 'سرخی کا سائز', lineSpacing: 'سطروں کا فاصلہ',
+  alignment: 'ترتیب', alignRight: 'دائیں', alignCenter: 'درمیان', alignLeft: 'بائیں',
+  bold: 'موٹا', textColour: 'متن کا رنگ', pageColour: 'صفحے کا رنگ',
+  borderStyle: 'حاشیہ / فریم', borderNone: 'کوئی نہیں', borderSimple: 'سادہ',
+  borderDouble: 'دوہرا', borderDecorative: 'سجاوٹی', borderColour: 'حاشیے کا رنگ',
+  downloadImage: 'تصویر ڈاؤن لوڈ کریں', designerPreview: 'صفحے کی جھلک',
+  designerClear: 'صفحہ صاف کریں', designerHint: 'یہاں اپنا اردو صفحہ لکھیں…',
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, ur };

@@ -23,11 +23,19 @@ label {
    Thermal is laid out at 58mm page width, centered, so the same slip fits
    both 58mm and 80mm thermal printers without clipping. */
 .dh-print-clone { display: none; }
+.dh-designer-clone { display: none; }
 
 @media print {
   html, body { height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
   body[data-print-size] #root { display: none !important; }
   .dh-print-clone { display: block !important; }
+  /* Urdu Designer: only the designed page prints on A4, colours/frame kept */
+  .dh-designer-clone {
+    display: block !important; position: relative; overflow: hidden;
+    width: 190mm; max-width: 100%; min-height: 260mm; margin: 0 auto;
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
   #receipt-print {
     position: static;
     margin: 0 auto; box-shadow: none !important; border: none !important;

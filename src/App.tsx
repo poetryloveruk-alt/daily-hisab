@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
   BellRing, Boxes, Building2, ContactRound, FileText, HandCoins, Landmark,
-  LayoutDashboard, LayoutGrid, LogOut, Settings as SettingsIcon, Store,
+  LayoutDashboard, LayoutGrid, LogOut, PenTool, Settings as SettingsIcon, Store,
   ScrollText, Users, Wallet, ReceiptText, Zap,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -26,6 +26,7 @@ import Rent from './pages/Rent';
 import Bills from './pages/Bills';
 import Crm from './pages/Crm';
 import Slip from './pages/Slip';
+import UrduDesigner from './pages/UrduDesigner';
 import { Loading } from './components/ui';
 import { InstallAppButton } from './components/InstallApp';
 
@@ -146,6 +147,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
     { page: 'rent', label: t.rent, icon: Building2 },
     { page: 'bills', label: t.bills, icon: Zap },
     { page: 'crm', label: t.crm, icon: ContactRound },
+    { page: 'urduDesigner', label: t.urduDesigner, icon: PenTool },
     { page: 'settings', label: t.settings, icon: SettingsIcon },
   ];
   const pageTitle = nav.find((n) => n.page === page)?.label ?? '';
@@ -246,6 +248,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-publishable-key`}
           {page === 'rent' && <Rent ctx={ctx} />}
           {page === 'bills' && <Bills ctx={ctx} />}
           {page === 'crm' && <Crm ctx={ctx} />}
+          {page === 'urduDesigner' && <UrduDesigner ctx={ctx} />}
           {page === 'settings' && <Settings ctx={ctx} />}
           <footer className="mt-10 border-t border-green-100 pt-4 text-center text-xs text-slate-400">
             Daily Hisab — Your Money. Your Records. One Place. · by <span className="font-bold text-green-800">Muhammad Adeel Ubaid</span>
