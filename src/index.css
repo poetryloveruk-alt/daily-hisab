@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-system, system-ui, "Segoe UI", Roboto, "Noto Nastaliq Urdu", Arial, sans-serif;
+}
+
+body {
+  @apply bg-green-50/60 text-slate-800 antialiased;
+}
+
+input, select, textarea {
+  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100;
+}
+
+label {
+  @apply mb-1 block text-xs font-semibold text-slate-600;
+}
+
+/* Receipt printing: only the receipt area prints */
+@media print {
+  body * { visibility: hidden; }
+  #receipt-print, #receipt-print * { visibility: visible; }
+  #receipt-print {
+    position: absolute; inset: 0; margin: 0; box-shadow: none !important;
+    border: none !important; max-width: 100% !important;
+  }
+  .no-print { display: none !important; }
+}
