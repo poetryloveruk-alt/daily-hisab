@@ -29,13 +29,13 @@ export default function Auth({ t, lang, setLang, recovery = false, onRecoveryDon
         onRecoveryDone?.();
       } else if (mode === 'forgot') {
         const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin,
+          redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
         });
         if (err) throw err;
         setNotice(t.resetLinkSent);
       } else if (mode === 'up') {
         const { data, error: err } = await supabase.auth.signUp({
-          email, password, options: { data: { full_name: fullName } },
+          email, password, options: { data: { full_name: fullName }, emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}` },
         });
         if (err) throw err;
         if (!data.session) setNotice(t.confirmEmail);
