@@ -95,7 +95,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
 
   const save = (e: FormEvent) => {
     e.preventDefault();
-    const clean = drafts.filter((d) => d.description.trim());
+    const clean = drafts.filter((d) => d.description.trim() || num(d.unit_price) > 0);
     run(async () => {
       if (!supabase) return;
       const payload = {
@@ -117,7 +117,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
       if (clean.length && invoiceId) {
         const { error: err } = await supabase.from('invoice_items').insert(
           clean.map((d) => ({
-            invoice_id: invoiceId, description: d.description.trim(),
+            invoice_id: invoiceId, description: d.description.trim() || t.items,
             qty: num(d.qty) || 1, unit_price: num(d.unit_price),
           })));
         if (err) throw err;
@@ -193,16 +193,16 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
                 const st = effectiveStatus(inv);
                 const { total } = invoiceTotals(inv, itemsOf(inv.id));
                 return (
-                  <li key={inv.id} className={`flex items-center justify-between gap-2 rounded-lg px-2 py-2.5 text-sm ${st === 'overdue' ? 'bg-red-50' : ''}`}>
+                  <li key={inv.id} className={`flex flex-col gap-1.5 rounded-lg px-2 py-2.5 text-sm ${st === 'overdue' ? 'bg-red-50' : ''}`}>
                     <span className="min-w-0">
-                      <span className="block truncate font-semibold">{inv.customer_name}</span>
-                      <span className="block truncate text-xs text-slate-400">
+                      <span className="block font-semibold">{inv.customer_name}</span>
+                      <span className="block text-xs text-slate-400">
                         {fmtDate(inv.invoice_date)}
                         {inv.due_date && <> · {t.dueDate}: {fmtDate(inv.due_date)}</>}
                         {' · '}{itemsOf(inv.id).length} {t.items}
                       </span>
                     </span>
-                    <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                    <span className="flex flex-wrap items-center gap-2">
                       <b>{money(total, currency)}</b>
                       <Badge tone={statusTone(st)}>{statusLabel(st)}</Badge>
                       {inv.status !== 'paid'
@@ -241,18 +241,20 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
               <label>{t.items}</label>
               <div className="space-y-2">
                 {drafts.map((d, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <input value={d.description} placeholder={t.description} className="flex-1"
+                  <div key={i} className="space-y-2 rounded-xl border border-slate-200 p-2">
+                    <input value={d.description} placeholder={t.description} className="w-full"
                       onChange={(e) => setDrafts(drafts.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} />
-                    <input type="number" min="0" step="any" value={d.qty} aria-label={t.qty} className="!w-20"
-                      onChange={(e) => setDrafts(drafts.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
-                    <input type="number" min="0" step="any" value={d.unit_price} aria-label={t.unitPrice} className="!w-28"
-                      onChange={(e) => setDrafts(drafts.map((x, j) => j === i ? { ...x, unit_price: e.target.value } : x))} />
-                    <span className="w-24 shrink-0 text-end text-sm font-semibold">
-                      {money(num(d.qty) * num(d.unit_price), currency)}
-                    </span>
-                    <button type="button" className="text-red-500" aria-label={t.delete}
-                      onClick={() => setDrafts(drafts.filter((_, j) => j !== i))}><Trash2 size={15} /></button>
+                    <div className="flex items-center gap-2">
+                      <input type="number" min="0" step="any" value={d.qty} placeholder={t.qty} aria-label={t.qty} className="!w-20"
+                        onChange={(e) => setDrafts(drafts.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
+                      <input type="number" min="0" step="any" value={d.unit_price} placeholder={t.unitPrice} aria-label={t.unitPrice} className="flex-1"
+                        onChange={(e) => setDrafts(drafts.map((x, j) => j === i ? { ...x, unit_price: e.target.value } : x))} />
+                      <span className="shrink-0 text-end text-sm font-semibold">
+                        {money(num(d.qty) * num(d.unit_price), currency)}
+                      </span>
+                      <button type="button" className="text-red-500" aria-label={t.delete}
+                        onClick={() => setDrafts(drafts.filter((_, j) => j !== i))}><Trash2 size={15} /></button>
+                    </div>
                   </div>
                 ))}
               </div>
