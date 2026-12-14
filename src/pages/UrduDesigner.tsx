@@ -4,9 +4,9 @@ import {
 } from 'react';
 import {
   AlignCenter, AlignLeft, AlignRight, Bold, BringToFront, Circle, Copy, Download, Eraser,
-  Columns2, Columns3, ImagePlus, Maximize, Minus, Minimize, Pencil, Plus, Printer, Redo2,
-  RotateCw, Scissors, SendToBack, Shapes, Share2, Smile, Square, Star, Table2, Trash2,
-  Type, Undo2, Wand2, ZoomIn, ZoomOut,
+  Columns2, Columns3, ImagePlus, Maximize, Minus, Minimize, MoreHorizontal, Move, Palette,
+  Pencil, Plus, Printer, Redo2, RotateCw, Scissors, SendToBack, Shapes, Share2, SlidersHorizontal,
+  Smile, Square, Star, Table2, Trash2, Type, Undo2, Wand2, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import type { Ctx } from '../lib/ctx';
 import { Btn, Card, Modal } from '../components/ui';
@@ -498,7 +498,7 @@ function Swatches({ colors, value, onPick }: {
       {colors.map((c) => (
         <button key={c} type="button" aria-label={c} onClick={() => onPick(c)}
           style={{ backgroundColor: c }}
-          className={`h-9 w-9 rounded-full border-2 shadow-sm transition ${
+          className={`h-11 w-11 rounded-full border-2 shadow-sm transition ${
             value === c ? 'scale-110 border-green-700 ring-2 ring-green-200' : 'border-slate-300'}`} />
       ))}
     </div>
@@ -526,6 +526,11 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
+  // Selected-element controls: collapsed to a one-row bottom bar; only one
+  // small panel (font/size/colour/place/more) opens above it at a time, so
+  // the settings never cover the whole canvas.
+  const [toolPanel, setToolPanel] =
+    useState<null | 'font' | 'size' | 'colour' | 'place' | 'more'>(null);
   const [zoom, setZoom] = useState(1); // 1 = whole page fits the viewport
   const [viewSize, setViewSize] = useState({ w: 350, h: 520 });
 
@@ -540,6 +545,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
 
   const page = PAGE_SIZES[doc.size];
   const selected = doc.elements.find((e) => e.id === selectedId) ?? null;
+  useEffect(() => { setToolPanel(null); }, [selectedId]);
 
   // Fit-to-screen: whole page always visible at zoom 1 (never cropped);
   // zooming in makes the viewport scroll/pan while element drag still moves.
@@ -945,13 +951,27 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   }[key]);
   const editingTable = doc.elements.find(
     (e): e is TableEl => e.id === tableEditId && e.kind === 'table') ?? null;
-  const toolBtn = 'flex flex-col items-center gap-0.5 rounded-lg bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700 shadow-sm active:bg-green-50 disabled:opacity-40';
+  const toolBtn = 'flex min-h-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700 shadow-sm active:bg-green-50 disabled:opacity-40';
+  const barBtn = (active = false) =>
+    `flex h-14 min-w-[54px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[10px] font-semibold leading-tight shadow-sm active:bg-green-50 ${
+      active ? 'bg-green-700 text-white' : 'bg-white text-slate-700'}`;
+  const togglePanel = (panel: NonNullable<typeof toolPanel>) => {
+    setToolPanel((cur) => (cur === panel ? null : panel));
+    // Bring the (now shorter) canvas back into view above the panel.
+    requestAnimationFrame(() =>
+      viewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+  const panelLabel = toolPanel === 'font' ? t.font
+    : toolPanel === 'size' ? t.toolSize
+    : toolPanel === 'colour' ? t.toolColour
+    : toolPanel === 'place' ? t.placeOnPage
+    : toolPanel === 'more' ? t.more : '';
 
   const anyOverflow = doc.elements.some((e) => overflowsPage(e, page));
   return (
     <div className={fullScreen
-      ? 'fixed inset-0 z-50 space-y-2 overflow-y-auto bg-green-50 p-2 pb-24'
-      : 'mx-auto max-w-3xl space-y-3 pb-24'}>
+      ? `fixed inset-0 z-50 space-y-2 overflow-y-auto bg-green-50 p-2 ${selected ? 'pb-44' : 'pb-24'}`
+      : `mx-auto max-w-3xl space-y-3 ${selected ? 'pb-44' : 'pb-24'}`}>
       {/* Top actions: sticky under the app header so Add text is always
           reachable without scrolling back past the canvas. */}
       <div className={`sticky z-30 space-y-2 rounded-2xl bg-green-50/95 p-2 shadow-sm backdrop-blur ${fullScreen ? 'top-0' : 'top-[60px] lg:top-4'}`}>
@@ -1032,7 +1052,10 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       {/* Canvas viewport: whole page fits at zoom 1; zoomed = scroll/pan,
           while dragging an element still moves it (touchAction none there). */}
       <div ref={viewRef}
-        className={`w-full overflow-auto rounded-xl bg-slate-200/60 ${fullScreen ? 'h-[62dvh]' : 'h-[58vh]'}`}>
+        className={`w-full scroll-mt-[190px] overflow-auto rounded-xl bg-slate-200/60 transition-[height] lg:scroll-mt-28 ${
+          fullScreen
+            ? (selected ? (toolPanel ? 'h-[40dvh]' : 'h-[50dvh]') : 'h-[62dvh]')
+            : (selected ? (toolPanel ? 'h-[36vh]' : 'h-[46vh]') : 'h-[58vh]')}`}>
        <div className="flex min-h-full min-w-full items-center justify-center p-1">
       <div ref={wrapRef} dir="ltr"
         className="relative shrink-0 select-none overflow-hidden shadow-md"
@@ -1158,13 +1181,13 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
               {isSel && (
                 <>
                   <button type="button" aria-label={t.stroke}
-                    className="absolute -top-10 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full bg-green-700 text-white shadow"
+                    className="absolute -top-11 left-1/2 flex h-10 w-10 -translate-x-1/2 items-center justify-center rounded-full bg-green-700 text-white shadow"
                     style={{ touchAction: 'none' }}
                     onPointerDown={(e) => startDrag(e, el, 'rotate')}>
                     <RotateCw size={15} />
                   </button>
                   <button type="button" aria-label={t.fontSize}
-                    className="absolute -bottom-4 -right-4 h-9 w-9 rounded-full border-2 border-green-700 bg-white shadow"
+                    className="absolute -bottom-5 -right-5 h-11 w-11 rounded-full border-2 border-green-700 bg-white shadow"
                     style={{ touchAction: 'none' }}
                     onPointerDown={(e) => startDrag(e, el, 'resize')} />
                 </>
@@ -1180,180 +1203,240 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
         <p className="text-center text-xs font-semibold text-red-600">{t.textOverflow}</p>
       )}
 
-      {/* Selected element toolbar */}
+      {/* Selected element controls: one-row bottom bar (never covers the
+          canvas); group buttons open one small panel above the bar. */}
       {selected && (
-        <Card className="sticky bottom-16 z-30 !p-3 shadow-xl">
-          <div className="flex flex-wrap gap-1.5">
-            {selected.kind === 'text' && (
-              <>
-                <button type="button" className={toolBtn}
-                  onClick={() => { setEditingId(selected.id); setEditText(selected.text); }}>
-                  <Pencil size={17} />{t.editText}
+        <div className="fixed inset-x-0 bottom-16 z-40 mx-auto w-full max-w-3xl px-2">
+          {toolPanel && (
+            <div className="mb-2 max-h-[35vh] overflow-y-auto rounded-2xl bg-white/95 p-3 shadow-xl backdrop-blur">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-bold text-green-900">{panelLabel}</span>
+                <button type="button" aria-label={t.close}
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-green-50 text-slate-700"
+                  onClick={() => setToolPanel(null)}>
+                  <X size={18} />
                 </button>
-                {wrapLines(selected).filter((l) => l.trim()).length > 1 && (
-                  <button type="button" className={`${toolBtn} !bg-green-700 !text-white`}
-                    onClick={() => splitLines(selected)}>
-                    <Scissors size={17} />{t.splitLines}
-                  </button>
-                )}
-                <button type="button" className={toolBtn} onClick={() => autoFit(selected)}>
-                  <Wand2 size={17} />{t.autoFit}
-                </button>
-                <button type="button" className={toolBtn} onClick={() => makeColumns(selected, 2)}>
-                  <Columns2 size={17} />{t.columns} 2
-                </button>
-                <button type="button" className={toolBtn} onClick={() => makeColumns(selected, 3)}>
-                  <Columns3 size={17} />{t.columns} 3
-                </button>
-                <button type="button" aria-label={t.bold}
-                  className={`${toolBtn} ${selected.bold ? '!bg-green-700 !text-white' : ''}`}
-                  onClick={() => patchEl(selected.id, { bold: !selected.bold })}>
-                  <Bold size={17} />{t.bold}
-                </button>
-                {([['right', AlignRight, t.alignRight], ['center', AlignCenter, t.alignCenter],
-                  ['left', AlignLeft, t.alignLeft]] as const).map(([value, Icon, label]) => (
-                  <button key={value} type="button" aria-label={label}
-                    className={`${toolBtn} ${selected.align === value ? '!bg-green-700 !text-white' : ''}`}
-                    onClick={() => patchEl(selected.id, { align: value })}>
-                    <Icon size={17} />{label}
-                  </button>
-                ))}
-                <button type="button" aria-label={t.stroke}
-                  className={`${toolBtn} ${selected.stroke ? '!bg-green-700 !text-white' : ''}`}
-                  onClick={() => patchEl(selected.id, { stroke: !selected.stroke })}>
-                  <Type size={17} />{t.stroke}
-                </button>
-                <button type="button" aria-label={t.shadow}
-                  className={`${toolBtn} ${selected.shadow ? '!bg-green-700 !text-white' : ''}`}
-                  onClick={() => patchEl(selected.id, { shadow: !selected.shadow })}>
-                  <Type size={17} className="opacity-50" />{t.shadow}
-                </button>
-              </>
-            )}
-            {selected.kind === 'table' && (
-              <>
-                <button type="button" className={toolBtn}
-                  onClick={() => { setTableEditId(selected.id); setEditCells([...selected.cells]); }}>
-                  <Pencil size={17} />{t.editTable}
-                </button>
-                {([['rows', t.tableRows], ['cols', t.tableCols]] as const).map(([field, label]) => (
-                  <span key={field} className="flex items-center gap-1 rounded-lg bg-white px-1.5 py-1 shadow-sm">
-                    <span className="text-[11px] font-semibold text-slate-700">
-                      {label} {selected[field]}
-                    </span>
-                    <button type="button" aria-label={`${label} -`}
-                      className="flex h-7 w-7 items-center justify-center rounded-md bg-green-50 text-green-800 disabled:opacity-40"
-                      disabled={selected[field] <= 1}
-                      onClick={() => resizeTable(selected,
-                        field === 'rows' ? selected.rows - 1 : selected.rows,
-                        field === 'cols' ? selected.cols - 1 : selected.cols)}>
-                      <Minus size={14} />
-                    </button>
-                    <button type="button" aria-label={`${label} +`}
-                      className="flex h-7 w-7 items-center justify-center rounded-md bg-green-50 text-green-800 disabled:opacity-40"
-                      disabled={selected[field] >= (field === 'rows' ? 12 : 8)}
-                      onClick={() => resizeTable(selected,
-                        field === 'rows' ? selected.rows + 1 : selected.rows,
-                        field === 'cols' ? selected.cols + 1 : selected.cols)}>
-                      <Plus size={14} />
-                    </button>
-                  </span>
-                ))}
-              </>
-            )}
-            <button type="button" className={toolBtn} onClick={() => duplicate(selected)}>
-              <Copy size={17} />{t.duplicate}
-            </button>
-            <button type="button" className={toolBtn} onClick={() => reorder(selected.id, 1)}>
-              <BringToFront size={17} />{t.bringForward}
-            </button>
-            <button type="button" className={toolBtn} onClick={() => reorder(selected.id, -1)}>
-              <SendToBack size={17} />{t.sendBackward}
-            </button>
-            <button type="button" className={`${toolBtn} !text-red-600`}
-              onClick={() => removeEl(selected.id)}>
-              <Trash2 size={17} />{t.delete}
-            </button>
-          </div>
-
-          <div className="mt-3">
-            <label>{t.placeOnPage}</label>
-            <div className="flex flex-wrap gap-1.5">
-              {([['right', t.alignRight], ['centreX', t.alignCenter], ['left', t.alignLeft],
-                ['top', t.placeTop], ['middleY', t.placeMiddle], ['bottom', t.placeBottom]] as const)
-                .map(([where, label]) => (
-                  <button key={where} type="button" className={toolBtn}
-                    onClick={() => placeOnPage(selected, where)}>
-                    {label}
-                  </button>
-                ))}
-            </div>
-          </div>
-
-          {selected.kind === 'text' && (
-            <div className="mt-3">
-              <label>{t.font}</label>
-              <div className="flex flex-wrap gap-1.5">
-                {FONT_ORDER.map((key) => (
-                  <button key={key} type="button" aria-label={fontLabel(key)}
-                    className={`rounded-lg px-2.5 py-1.5 shadow-sm ${
-                      (selected.font ?? 'nastaliq') === key
-                        ? 'bg-green-700 text-white' : 'bg-white text-slate-700'}`}
-                    onClick={() => patchEl(selected.id, { font: key })}>
-                    <span dir="rtl" className="block text-lg"
-                      style={{ fontFamily: FONTS[key].family, lineHeight: 1.9 }}>اردو</span>
-                    <span className="block text-[10px] font-semibold">{fontLabel(key)}</span>
-                  </button>
-                ))}
               </div>
+
+              {toolPanel === 'font' && selected.kind === 'text' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {FONT_ORDER.map((key) => (
+                    <button key={key} type="button" aria-label={fontLabel(key)}
+                      className={`min-h-11 rounded-lg px-2.5 py-1.5 shadow-sm ${
+                        (selected.font ?? 'nastaliq') === key
+                          ? 'bg-green-700 text-white' : 'bg-white text-slate-700'}`}
+                      onClick={() => patchEl(selected.id, { font: key })}>
+                      <span dir="rtl" className="block text-lg"
+                        style={{ fontFamily: FONTS[key].family, lineHeight: 1.9 }}>اردو</span>
+                      <span className="block text-[10px] font-semibold">{fontLabel(key)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {toolPanel === 'size' && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(selected.kind === 'text' || selected.kind === 'table') && (
+                    <div>
+                      <label className="!text-sm !text-green-900">{t.fontSize} ({Math.round(selected.fontSize)})</label>
+                      <input type="range" min={14} max={220} step={1} value={selected.fontSize}
+                        className="h-10 w-full !p-0 accent-green-700"
+                        onChange={(e) => livePatchEl(selected.id, { fontSize: Number(e.target.value) })}
+                        onPointerUp={endBurst} onBlur={endBurst} />
+                    </div>
+                  )}
+                  {selected.kind === 'text' && (
+                    <div>
+                      <label className="!text-sm !text-green-900">
+                        {t.lineSpacing} ({Math.round((selected.lineSpacing ?? 1) * 100)}%)
+                      </label>
+                      <input type="range" min={70} max={160} step={5}
+                        value={(selected.lineSpacing ?? 1) * 100}
+                        className="h-10 w-full !p-0 accent-green-700"
+                        onChange={(e) => livePatchEl(selected.id, { lineSpacing: Number(e.target.value) / 100 })}
+                        onPointerUp={endBurst} onBlur={endBurst} />
+                    </div>
+                  )}
+                  <div>
+                    <label>{t.opacity} ({Math.round(selected.opacity * 100)}%)</label>
+                    <input type="range" min={10} max={100} step={1} value={selected.opacity * 100}
+                      className="h-10 w-full !p-0 accent-green-700"
+                      onChange={(e) => livePatchEl(selected.id, { opacity: Number(e.target.value) / 100 })}
+                      onPointerUp={endBurst} onBlur={endBurst} />
+                  </div>
+                </div>
+              )}
+
+              {toolPanel === 'colour' && (
+                <div>
+                  {(selected.kind === 'text' || selected.kind === 'table') && (
+                    <>
+                      <label>{t.textColour}</label>
+                      <Swatches colors={TEXT_COLORS} value={selected.color}
+                        onPick={(c) => patchEl(selected.id, { color: c })} />
+                    </>
+                  )}
+                  {selected.kind === 'shape' && (
+                    <>
+                      <label>{t.fillColour}</label>
+                      <Swatches colors={SHAPE_COLORS} value={selected.fill}
+                        onPick={(c) => patchEl(selected.id, { fill: c })} />
+                    </>
+                  )}
+                </div>
+              )}
+
+              {toolPanel === 'place' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {([['right', t.alignRight], ['centreX', t.alignCenter], ['left', t.alignLeft],
+                    ['top', t.placeTop], ['middleY', t.placeMiddle], ['bottom', t.placeBottom]] as const)
+                    .map(([where, label]) => (
+                      <button key={where} type="button" className={toolBtn}
+                        onClick={() => placeOnPage(selected, where)}>
+                        {label}
+                      </button>
+                    ))}
+                </div>
+              )}
+
+              {toolPanel === 'more' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {selected.kind === 'text' && (
+                    <>
+                      <button type="button" aria-label={t.stroke}
+                        className={`${toolBtn} ${selected.stroke ? '!bg-green-700 !text-white' : ''}`}
+                        onClick={() => patchEl(selected.id, { stroke: !selected.stroke })}>
+                        <Type size={17} />{t.stroke}
+                      </button>
+                      <button type="button" aria-label={t.shadow}
+                        className={`${toolBtn} ${selected.shadow ? '!bg-green-700 !text-white' : ''}`}
+                        onClick={() => patchEl(selected.id, { shadow: !selected.shadow })}>
+                        <Type size={17} className="opacity-50" />{t.shadow}
+                      </button>
+                    </>
+                  )}
+                  {selected.kind === 'table' && (
+                    <>
+                      <button type="button" className={toolBtn}
+                        onClick={() => { setTableEditId(selected.id); setEditCells([...selected.cells]); }}>
+                        <Pencil size={17} />{t.editTable}
+                      </button>
+                      {([['rows', t.tableRows], ['cols', t.tableCols]] as const).map(([field, label]) => (
+                        <span key={field} className="flex items-center gap-1 rounded-lg bg-white px-1.5 py-1 shadow-sm">
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            {label} {selected[field]}
+                          </span>
+                          <button type="button" aria-label={`${label} -`}
+                            className="flex h-10 w-10 items-center justify-center rounded-md bg-green-50 text-green-800 disabled:opacity-40"
+                            disabled={selected[field] <= 1}
+                            onClick={() => resizeTable(selected,
+                              field === 'rows' ? selected.rows - 1 : selected.rows,
+                              field === 'cols' ? selected.cols - 1 : selected.cols)}>
+                            <Minus size={14} />
+                          </button>
+                          <button type="button" aria-label={`${label} +`}
+                            className="flex h-10 w-10 items-center justify-center rounded-md bg-green-50 text-green-800 disabled:opacity-40"
+                            disabled={selected[field] >= (field === 'rows' ? 12 : 8)}
+                            onClick={() => resizeTable(selected,
+                              field === 'rows' ? selected.rows + 1 : selected.rows,
+                              field === 'cols' ? selected.cols + 1 : selected.cols)}>
+                            <Plus size={14} />
+                          </button>
+                        </span>
+                      ))}
+                    </>
+                  )}
+                  <button type="button" className={toolBtn} onClick={() => duplicate(selected)}>
+                    <Copy size={17} />{t.duplicate}
+                  </button>
+                  <button type="button" className={toolBtn} onClick={() => reorder(selected.id, 1)}>
+                    <BringToFront size={17} />{t.bringForward}
+                  </button>
+                  <button type="button" className={toolBtn} onClick={() => reorder(selected.id, -1)}>
+                    <SendToBack size={17} />{t.sendBackward}
+                  </button>
+                  <button type="button" className={`${toolBtn} !text-red-600`}
+                    onClick={() => removeEl(selected.id)}>
+                    <Trash2 size={17} />{t.delete}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {(selected.kind === 'text' || selected.kind === 'table') && (
-              <div>
-                <label className="!text-sm !text-green-900">{t.fontSize} ({Math.round(selected.fontSize)})</label>
-                <input type="range" min={14} max={220} step={1} value={selected.fontSize}
-                  className="h-8 w-full !p-0 accent-green-700"
-                  onChange={(e) => livePatchEl(selected.id, { fontSize: Number(e.target.value) })}
-                  onPointerUp={endBurst} onBlur={endBurst} />
-              </div>
-            )}
-            {selected.kind === 'text' && (
-              <div>
-                <label className="!text-sm !text-green-900">
-                  {t.lineSpacing} ({Math.round((selected.lineSpacing ?? 1) * 100)}%)
-                </label>
-                <input type="range" min={70} max={160} step={5}
-                  value={(selected.lineSpacing ?? 1) * 100}
-                  className="h-8 w-full !p-0 accent-green-700"
-                  onChange={(e) => livePatchEl(selected.id, { lineSpacing: Number(e.target.value) / 100 })}
-                  onPointerUp={endBurst} onBlur={endBurst} />
-              </div>
-            )}
-            <div>
-              <label>{t.opacity} ({Math.round(selected.opacity * 100)}%)</label>
-              <input type="range" min={10} max={100} step={1} value={selected.opacity * 100}
-                className="!p-0 accent-green-700"
-                onChange={(e) => livePatchEl(selected.id, { opacity: Number(e.target.value) / 100 })}
-                onPointerUp={endBurst} onBlur={endBurst} />
+          <div className="flex items-stretch gap-1 rounded-2xl bg-white/95 p-1.5 shadow-xl backdrop-blur">
+            <div className="flex flex-1 gap-1 overflow-x-auto">
+              {selected.kind === 'text' && (
+                <>
+                  <button type="button" className={barBtn()}
+                    onClick={() => { setEditingId(selected.id); setEditText(selected.text); }}>
+                    <Pencil size={18} />{t.editText}
+                  </button>
+                  {wrapLines(selected).filter((l) => l.trim()).length > 1 && (
+                    <button type="button" className={barBtn(true)}
+                      onClick={() => splitLines(selected)}>
+                      <Scissors size={18} />{t.splitLines}
+                    </button>
+                  )}
+                  <button type="button" className={barBtn()} onClick={() => autoFit(selected)}>
+                    <Wand2 size={18} />{t.autoFit}
+                  </button>
+                  <button type="button" className={barBtn()} onClick={() => makeColumns(selected, 2)}>
+                    <Columns2 size={18} />{t.columns} 2
+                  </button>
+                  <button type="button" className={barBtn()} onClick={() => makeColumns(selected, 3)}>
+                    <Columns3 size={18} />{t.columns} 3
+                  </button>
+                  <button type="button" aria-label={t.bold} className={barBtn(selected.bold)}
+                    onClick={() => patchEl(selected.id, { bold: !selected.bold })}>
+                    <Bold size={18} />{t.bold}
+                  </button>
+                  {([['right', AlignRight, t.alignRight], ['center', AlignCenter, t.alignCenter],
+                    ['left', AlignLeft, t.alignLeft]] as const).map(([value, Icon, label]) => (
+                    <button key={value} type="button" aria-label={label}
+                      className={barBtn(selected.align === value)}
+                      onClick={() => patchEl(selected.id, { align: value })}>
+                      <Icon size={18} />{label}
+                    </button>
+                  ))}
+                  <button type="button" className={barBtn(toolPanel === 'font')}
+                    onClick={() => togglePanel('font')}>
+                    <Type size={18} />{t.font}
+                  </button>
+                </>
+              )}
+              {selected.kind === 'table' && (
+                <button type="button" className={barBtn()}
+                  onClick={() => { setTableEditId(selected.id); setEditCells([...selected.cells]); }}>
+                  <Pencil size={18} />{t.editTable}
+                </button>
+              )}
+              <button type="button" className={barBtn(toolPanel === 'size')}
+                onClick={() => togglePanel('size')}>
+                <SlidersHorizontal size={18} />{t.toolSize}
+              </button>
+              {(selected.kind === 'text' || selected.kind === 'table' || selected.kind === 'shape') && (
+                <button type="button" className={barBtn(toolPanel === 'colour')}
+                  onClick={() => togglePanel('colour')}>
+                  <Palette size={18} />{t.toolColour}
+                </button>
+              )}
+              <button type="button" className={barBtn(toolPanel === 'place')}
+                onClick={() => togglePanel('place')}>
+                <Move size={18} />{t.placeOnPage}
+              </button>
+              <button type="button" className={barBtn(toolPanel === 'more')}
+                onClick={() => togglePanel('more')}>
+                <MoreHorizontal size={18} />{t.more}
+              </button>
             </div>
-            {(selected.kind === 'text' || selected.kind === 'table') && (
-              <div>
-                <label>{t.textColour}</label>
-                <Swatches colors={TEXT_COLORS} value={selected.color}
-                  onPick={(c) => patchEl(selected.id, { color: c })} />
-              </div>
-            )}
-            {selected.kind === 'shape' && (
-              <div>
-                <label>{t.fillColour}</label>
-                <Swatches colors={SHAPE_COLORS} value={selected.fill}
-                  onPick={(c) => patchEl(selected.id, { fill: c })} />
-              </div>
-            )}
+            <button type="button" aria-label={t.deselect}
+              className="flex w-11 shrink-0 items-center justify-center rounded-xl bg-green-50 text-slate-700 shadow-sm"
+              onClick={() => setSelectedId(null)}>
+              <X size={20} />
+            </button>
           </div>
-        </Card>
+        </div>
       )}
 
       {/* Page settings */}
@@ -1394,7 +1477,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                 <button type="button" aria-label={t.transparentBg}
                   onClick={() => patchDoc({ bg: TRANSPARENT })}
                   style={CHECKERBOARD}
-                  className={`h-9 w-9 rounded-full border-2 shadow-sm transition ${
+                  className={`h-11 w-11 rounded-full border-2 shadow-sm transition ${
                     doc.bg === TRANSPARENT
                       ? 'scale-110 border-green-700 ring-2 ring-green-200' : 'border-slate-300'}`} />
                 <span className="text-xs font-semibold text-slate-600">{t.transparentBg}</span>
@@ -1470,7 +1553,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                   {label} {editingTable[field]}
                 </span>
                 <button type="button" aria-label={`${label} -`}
-                  className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-green-800 shadow-sm disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center rounded-md bg-white text-green-800 shadow-sm disabled:opacity-40"
                   disabled={editingTable[field] <= 1}
                   onClick={() => resizeTable(editingTable,
                     field === 'rows' ? editingTable.rows - 1 : editingTable.rows,
@@ -1478,7 +1561,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                   <Minus size={14} />
                 </button>
                 <button type="button" aria-label={`${label} +`}
-                  className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-green-800 shadow-sm disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center rounded-md bg-white text-green-800 shadow-sm disabled:opacity-40"
                   disabled={editingTable[field] >= (field === 'rows' ? 12 : 8)}
                   onClick={() => resizeTable(editingTable,
                     field === 'rows' ? editingTable.rows + 1 : editingTable.rows,

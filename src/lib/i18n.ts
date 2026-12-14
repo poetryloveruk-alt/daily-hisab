@@ -157,6 +157,7 @@ const en = {
   textOverflow: 'Some text goes beyond the page — select it and press Auto-fit.',
   placeOnPage: 'Place on page', placeTop: 'Top', placeMiddle: 'Middle', placeBottom: 'Bottom',
   paperType: 'Paper type', paperPlain: 'Plain', paperLined: 'Lined',
+  toolSize: 'Size', toolColour: 'Colour', deselect: 'Close tools',
   paperGrid: 'Grid', paperNewspaper: 'Newspaper',
 };
 
@@ -319,6 +320,7 @@ const ur: Dict = {
   textOverflow: 'کچھ متن صفحے سے باہر جا رہا ہے — اسے منتخب کر کے ”خودکار سائز“ دبائیں۔',
   placeOnPage: 'صفحے پر جگہ', placeTop: 'اوپر', placeMiddle: 'وسط', placeBottom: 'نیچے',
   paperType: 'کاغذ کی قسم', paperPlain: 'سادہ', paperLined: 'لکیروں والا',
+  toolSize: 'سائز', toolColour: 'رنگ', deselect: 'اوزار بند کریں',
   paperGrid: 'خانے دار', paperNewspaper: 'اخبار',
 };
 
