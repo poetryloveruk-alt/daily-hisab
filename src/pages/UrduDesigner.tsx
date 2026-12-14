@@ -1238,7 +1238,17 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                 <div className="grid gap-3 sm:grid-cols-2">
                   {(selected.kind === 'text' || selected.kind === 'table') && (
                     <div>
-                      <label className="!text-sm !text-green-900">{t.fontSize} ({Math.round(selected.fontSize)})</label>
+                      <label className="!text-sm !text-green-900">{t.fontSize}</label>
+                      <div className="mb-1 flex items-center gap-2" dir="ltr">
+                        <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
+                          onClick={() => patchEl(selected.id, { fontSize: Math.max(14, Math.round(selected.fontSize) - 1) })}>−</button>
+                        <input type="number" min={14} max={220} step={1} value={Math.round(selected.fontSize)}
+                          className="!w-24 text-center text-lg font-bold" aria-label={t.fontSize}
+                          onChange={(e) => { const v = Number(e.target.value); if (v >= 14 && v <= 220) livePatchEl(selected.id, { fontSize: v }); }}
+                          onBlur={endBurst} />
+                        <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
+                          onClick={() => patchEl(selected.id, { fontSize: Math.min(220, Math.round(selected.fontSize) + 1) })}>+</button>
+                      </div>
                       <input type="range" min={14} max={220} step={1} value={selected.fontSize}
                         className="h-10 w-full !p-0 accent-green-700"
                         onChange={(e) => livePatchEl(selected.id, { fontSize: Number(e.target.value) })}
@@ -1247,9 +1257,17 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                   )}
                   {selected.kind === 'text' && (
                     <div>
-                      <label className="!text-sm !text-green-900">
-                        {t.lineSpacing} ({Math.round((selected.lineSpacing ?? 1) * 100)}%)
-                      </label>
+                      <label className="!text-sm !text-green-900">{t.lineSpacing} %</label>
+                      <div className="mb-1 flex items-center gap-2" dir="ltr">
+                        <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
+                          onClick={() => patchEl(selected.id, { lineSpacing: Math.max(0.7, Math.round((selected.lineSpacing ?? 1) * 100 - 5) / 100) })}>−</button>
+                        <input type="number" min={70} max={160} step={5} value={Math.round((selected.lineSpacing ?? 1) * 100)}
+                          className="!w-24 text-center text-lg font-bold" aria-label={t.lineSpacing}
+                          onChange={(e) => { const v = Number(e.target.value); if (v >= 70 && v <= 160) livePatchEl(selected.id, { lineSpacing: v / 100 }); }}
+                          onBlur={endBurst} />
+                        <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
+                          onClick={() => patchEl(selected.id, { lineSpacing: Math.min(1.6, Math.round((selected.lineSpacing ?? 1) * 100 + 5) / 100) })}>+</button>
+                      </div>
                       <input type="range" min={70} max={160} step={5}
                         value={(selected.lineSpacing ?? 1) * 100}
                         className="h-10 w-full !p-0 accent-green-700"
@@ -1258,7 +1276,17 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
                     </div>
                   )}
                   <div>
-                    <label>{t.opacity} ({Math.round(selected.opacity * 100)}%)</label>
+                    <label>{t.opacity} %</label>
+                    <div className="mb-1 flex items-center gap-2" dir="ltr">
+                      <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
+                        onClick={() => patchEl(selected.id, { opacity: Math.max(0.1, Math.round(selected.opacity * 100 - 5) / 100) })}>−</button>
+                      <input type="number" min={10} max={100} step={5} value={Math.round(selected.opacity * 100)}
+                        className="!w-24 text-center text-lg font-bold" aria-label={t.opacity}
+                        onChange={(e) => { const v = Number(e.target.value); if (v >= 10 && v <= 100) livePatchEl(selected.id, { opacity: v / 100 }); }}
+                        onBlur={endBurst} />
+                      <button type="button" className="h-11 w-11 shrink-0 rounded-lg bg-green-100 text-xl font-bold text-green-900"
+                        onClick={() => patchEl(selected.id, { opacity: Math.min(1, Math.round(selected.opacity * 100 + 5) / 100) })}>+</button>
+                    </div>
                     <input type="range" min={10} max={100} step={1} value={selected.opacity * 100}
                       className="h-10 w-full !p-0 accent-green-700"
                       onChange={(e) => livePatchEl(selected.id, { opacity: Number(e.target.value) / 100 })}
