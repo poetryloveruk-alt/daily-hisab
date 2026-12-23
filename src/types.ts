@@ -1,4 +1,4 @@
-// Types mirror supabase/migrations/001_init.sql and 002_phase2.sql exactly.
+// Types mirror supabase/migrations/001_init.sql, 002_phase2.sql and 004_bill_connect.sql.
 export type Lang = 'ur' | 'en';
 export type Method = 'cash' | 'jazzcash' | 'easypaisa' | 'bank' | 'other';
 
@@ -84,6 +84,7 @@ export interface UdhaarTransaction {
   due_date: string | null;
   method: Method;
   notes: string;
+  invoice_id: string | null; // 004: set when this is a bill balance
   created_at: string;
 }
 
@@ -96,6 +97,7 @@ export interface CashbookEntry {
   description: string;
   amount: number;
   method: Method;
+  invoice_id: string | null; // 004: set when this cash came from a bill
   created_at: string;
 }
 
@@ -159,6 +161,8 @@ export interface ShopSale {
   amount: number;
   method: Method;
   notes: string;
+  invoice_id: string | null; // 004: set when the sale came from a bill
+  profit: number; // 004: profit snapshot from the bill
   created_at: string;
 }
 
@@ -185,8 +189,11 @@ export interface StockMovement {
   qty: number;
   movement_date: string;
   notes: string;
+  invoice_id: string | null; // 004: set when stock left through a bill
   created_at: string;
 }
+
+export type BillMethod = 'cash' | 'jazzcash' | 'easypaisa' | 'bank' | 'udhaar';
 
 export interface Invoice {
   id: string;
@@ -199,6 +206,15 @@ export interface Invoice {
   discount: number;
   tax_percent: number;
   notes: string;
+  // 004_bill_connect. payment_method is null on old (legacy) invoices that
+  // were never connected to stock/udhaar/cash book.
+  customer_id: string | null;
+  shop_id: string | null;
+  amount_paid: number;
+  amount_received: number;
+  payment_method: BillMethod | null;
+  total_amount: number;
+  profit_amount: number;
   created_at: string;
 }
 
@@ -209,6 +225,8 @@ export interface InvoiceItem {
   description: string;
   qty: number;
   unit_price: number;
+  product_id: string | null; // 004: set when picked from stock
+  purchase_price: number; // 004: purchase-price snapshot at bill time
   created_at: string;
 }
 

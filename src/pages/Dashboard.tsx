@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { currentMonthKey, fmtDate, isOverdue, isToday, money, todayISO } from '../lib/format';
 import type { CashbookEntry, Expense, Invoice, InvoiceItem, Page, Product, Reminder, UdhaarTransaction } from '../types';
-import { invoiceTotals } from './Invoices';
+import { invoiceBalance } from './Invoices';
 import { Badge, Card, Empty, ErrorBox, Loading } from '../components/ui';
 
 interface Activity { id: string; label: string; date: string; amount: number; positive: boolean }
@@ -85,7 +85,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           if (!inv.error && !it.error) {
             const allItems = (it.data ?? []) as InvoiceItem[];
             setUnpaidInvoices(((inv.data ?? []) as Invoice[]).reduce(
-              (sum, i) => sum + invoiceTotals(i, allItems.filter((x) => x.invoice_id === i.id)).total, 0));
+              (sum, i) => sum + invoiceBalance(i, allItems.filter((x) => x.invoice_id === i.id)), 0));
           }
         } catch { /* Phase 2 tables not installed yet */ }
       } catch (err) {
