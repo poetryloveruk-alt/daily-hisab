@@ -5,7 +5,7 @@ import type { Ctx } from '../lib/ctx';
 import { fmtDate, isOverdue, money, num, todayISO } from '../lib/format';
 import { computeBill, DENOMINATIONS, type BillMethod } from '../lib/billMath';
 import type { Customer, Invoice, InvoiceItem, Product, Shop } from '../types';
-import { Badge, BluetoothPrintButton, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, PrintSizeSelector, printWithSize, useBluetoothPrint, usePrintSize } from '../components/ui';
+import { Badge, BluetoothPrintButton, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, PrintSizeSelector, printWithSize, useBluetoothPrint, usePrintSize, useConfirmDelete } from '../components/ui';
 
 interface ItemDraft {
   product_id: string | null;
@@ -34,6 +34,7 @@ const isConnected = (inv: Invoice | null) => Boolean(inv && inv.payment_method);
 
 export default function Invoices({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -251,15 +252,15 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
     if (err) throw err;
   });
 
-  const remove = (row: Invoice) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const remove = (row: Invoice) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       // delete_bill reverses stock/udhaar/cash book/shop sale, then deletes.
       const { error: err } = await supabase.rpc('delete_bill', { p_invoice_id: row.id });
       if (err) throw err;
     });
-  };
+    }, `${row.customer_name} — ${row.invoice_date}`);
 
   const shareInvoice = async (inv: Invoice) => {
     const invItems = itemsOf(inv.id);
@@ -297,6 +298,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="grid grid-cols-3 gap-3">
         <Card><div className="text-lg font-extrabold">{invoices.length}</div><div className="text-xs text-slate-500">{t.invoices}</div></Card>

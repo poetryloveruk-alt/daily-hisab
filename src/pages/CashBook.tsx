@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { currentMonthKey, fmtDate, money, num, todayISO } from '../lib/format';
 import type { CashbookEntry, Method } from '../types';
-import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, methodLabel } from '../components/ui';
+import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, methodLabel, useConfirmDelete } from '../components/ui';
 
 export default function CashBook({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [entries, setEntries] = useState<CashbookEntry[]>([]);
@@ -80,12 +81,13 @@ export default function CashBook({ ctx }: { ctx: Ctx }) {
     })();
   };
 
-  const remove = async (id: string) => {
-    if (!window.confirm(t.confirmDelete) || !supabase) return;
+  const remove = (id: string) =>
+    askDelete(t.confirmDelete, async () => {
+    if (!supabase) return;
     const { error: err } = await supabase.from('cashbook_entries').delete().eq('id', id);
     if (err) { setError(err.message); return; }
     await load();
-  };
+    });
 
   if (loading) return <Loading t={t} />;
 
@@ -103,6 +105,7 @@ export default function CashBook({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card><div className="text-lg font-extrabold">{money(opening, currency)}</div><div className="text-xs text-slate-500">{t.openingBalance}</div></Card>

@@ -4,10 +4,11 @@ import { supabase, uploadPhoto } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { currentMonthKey, fmtDate, money, num, todayISO } from '../lib/format';
 import type { Committee, CommitteeDraw, CommitteeMember, CommitteePayment, Method, ReceiptData } from '../types';
-import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, ReceiptModal, methodLabel } from '../components/ui';
+import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, ReceiptModal, methodLabel, useConfirmDelete } from '../components/ui';
 
 export default function Committees({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [committees, setCommittees] = useState<Committee[]>([]);
@@ -174,8 +175,8 @@ export default function Committees({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const remove = (table: string, id: string) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const remove = (table: string, id: string) =>
+    askDelete(t.confirmDelete, async () => {
     guard(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from(table).delete().eq('id', id);
@@ -183,7 +184,7 @@ export default function Committees({ ctx }: { ctx: Ctx }) {
       if (table === 'committees') { setSelectedId(''); await loadCommittees(); }
       else if (committee) await loadDetail(committee.id);
     });
-  };
+    });
 
   const paymentReceipt = (p: CommitteePayment) => {
     const member = members.find((m) => m.id === p.member_id);
@@ -206,6 +207,7 @@ export default function Committees({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="flex flex-wrap items-center gap-2">
         <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)} className="!w-auto min-w-48 font-semibold">

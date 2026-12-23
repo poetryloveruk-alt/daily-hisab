@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { Ctx } from '../lib/ctx';
 import { supabase } from '../lib/supabase';
-import { Btn, Card, Modal } from '../components/ui';
+import { Btn, Card, Modal, useConfirmDelete } from '../components/ui';
 
 type Align = 'right' | 'center' | 'left';
 type BorderStyle = 'none' | 'simple' | 'double' | 'decorative' | 'islamic' | 'elegant' | 'floral' | 'golden' | 'wedding';
@@ -787,6 +787,7 @@ function buildTemplate(tpl: (typeof TEMPLATE_LIB)[number]): Doc {
 
 export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
   const { t } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [doc, setDoc] = useState<Doc>(loadDoc);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [past, setPast] = useState<string[]>([]);
@@ -1032,8 +1033,8 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       .update({ title, updated_at: new Date().toISOString() }).eq('id', row.id);
     if (error) setDesignsError(true); else void loadDesigns();
   };
-  const deleteDesign = async (row: SavedDesign) => {
-    if (!window.confirm(t.confirmDeleteDesign)) return;
+  const deleteDesign = (row: SavedDesign) =>
+    askDelete(t.confirmDeleteDesign, async () => {
     if (row.local) {
       writeLocalDesigns(readLocalDesigns().filter((d) => d.id !== row.id));
       if (currentId === row.id) setCurrentId(null);
@@ -1046,7 +1047,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
       if (currentId === row.id) setCurrentId(null);
       void loadDesigns();
     }
-  };
+    }, row.title);
   const downloadDesign = async (row: SavedDesign) => {
     try {
       const blob = await renderImage(normalizeDoc(row.data?.doc ?? DEFAULT_DOC),
@@ -1704,6 +1705,7 @@ export default function UrduDesigner({ ctx }: { ctx: Ctx }) {
     );
     return (
       <div className="mx-auto max-w-3xl space-y-4 pb-28">
+      {confirmModal}
         <div className="flex items-center gap-3 rounded-3xl bg-gradient-to-l from-green-800 to-green-600 p-4 text-white shadow">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="h-14 w-14 rounded-2xl bg-white/90 p-1" />
           <div className="min-w-0">

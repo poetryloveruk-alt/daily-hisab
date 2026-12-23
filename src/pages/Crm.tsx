@@ -4,10 +4,11 @@ import { supabase, uploadPhoto } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, isOverdue, isToday, todayISO } from '../lib/format';
 import type { CrmContact, CrmFollowup } from '../types';
-import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal } from '../components/ui';
+import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, useConfirmDelete } from '../components/ui';
 
 export default function Crm({ ctx }: { ctx: Ctx }) {
   const { t } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [contacts, setContacts] = useState<CrmContact[]>([]);
@@ -87,15 +88,15 @@ export default function Crm({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const remove = (row: CrmContact) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const remove = (row: CrmContact) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('crm_contacts').delete().eq('id', row.id);
       if (err) throw err;
       if (selectedId === row.id) setSelectedId('');
     });
-  };
+    }, row.name);
 
   const saveFollowup = (e: FormEvent) => {
     e.preventDefault();
@@ -116,19 +117,20 @@ export default function Crm({ ctx }: { ctx: Ctx }) {
     if (err) throw err;
   });
 
-  const removeFollowup = (row: CrmFollowup) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const removeFollowup = (row: CrmFollowup) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('crm_followups').delete().eq('id', row.id);
       if (err) throw err;
     });
-  };
+    });
 
   if (loading) return <Loading t={t} />;
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       {dueFollowups.length > 0 && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">

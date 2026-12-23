@@ -4,10 +4,11 @@ import { supabase, uploadPhoto } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, isOverdue, money, num, todayISO } from '../lib/format';
 import type { Customer, Method, ReceiptData, UdhaarTransaction } from '../types';
-import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, ReceiptModal, methodLabel } from '../components/ui';
+import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, ReceiptModal, methodLabel, useConfirmDelete } from '../components/ui';
 
 export default function Udhaar({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -115,8 +116,8 @@ export default function Udhaar({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const remove = (table: string, id: string) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const remove = (table: string, id: string) =>
+    askDelete(t.confirmDelete, async () => {
     guard(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from(table).delete().eq('id', id);
@@ -124,7 +125,7 @@ export default function Udhaar({ ctx }: { ctx: Ctx }) {
       if (table === 'customers' && selectedId === id) setSelectedId('');
       await load();
     });
-  };
+    });
 
   const txnReceipt = (x: UdhaarTransaction) => {
     if (!selected) return;
@@ -148,6 +149,7 @@ export default function Udhaar({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="grid grid-cols-2 gap-3">
         <Card><div className="text-lg font-extrabold text-green-800">{money(totalReceivable, currency)}</div>

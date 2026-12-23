@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { currentMonthKey, fmtDate, money, num, todayISO } from '../lib/format';
 import type { Method, Shop as ShopRow, ShopSale } from '../types';
-import { Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, methodLabel } from '../components/ui';
+import { Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, methodLabel, useConfirmDelete } from '../components/ui';
 
 export default function Shop({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [shops, setShops] = useState<ShopRow[]>([]);
@@ -81,15 +82,15 @@ export default function Shop({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const removeShop = (row: ShopRow) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const removeShop = (row: ShopRow) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('shops').delete().eq('id', row.id);
       if (err) throw err;
       if (selectedId === row.id) setSelectedId('');
     });
-  };
+    }, row.name);
 
   const openSale = (row: ShopSale | null) => {
     setEditingSale(row);
@@ -116,19 +117,20 @@ export default function Shop({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const removeSale = (row: ShopSale) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const removeSale = (row: ShopSale) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('shop_sales').delete().eq('id', row.id);
       if (err) throw err;
     });
-  };
+    });
 
   if (loading) return <Loading t={t} />;
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="flex flex-wrap items-center gap-2">
         <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)} className="!w-auto min-w-44">

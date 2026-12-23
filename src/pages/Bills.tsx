@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { currentMonthKey, fmtDate, money, num, todayISO } from '../lib/format';
 import type { BillEntry } from '../types';
-import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal } from '../components/ui';
+import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, useConfirmDelete } from '../components/ui';
 
 export default function Bills({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [rows, setRows] = useState<BillEntry[]>([]);
@@ -92,19 +93,20 @@ export default function Bills({ ctx }: { ctx: Ctx }) {
     if (err) throw err;
   });
 
-  const remove = (row: BillEntry) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const remove = (row: BillEntry) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('bill_entries').delete().eq('id', row.id);
       if (err) throw err;
     });
-  };
+    });
 
   if (loading) return <Loading t={t} />;
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="grid grid-cols-3 gap-3">
         <Card><div className="text-lg font-extrabold text-green-800">{money(todayCommission, currency)}</div><div className="text-xs text-slate-500">{t.commissionToday}</div></Card>

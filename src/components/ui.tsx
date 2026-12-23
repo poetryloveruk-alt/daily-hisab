@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
-import { Bluetooth, Loader2, Printer, Share2, User, X } from 'lucide-react';
+import { Bluetooth, Loader2, Printer, Share2, Trash2, User, X } from 'lucide-react';
 import { photoSignedUrl } from '../lib/supabase';
 import { BluetoothPrintError, printReceiptViaBluetooth } from '../lib/bluetoothPrint';
 import type { Dict } from '../lib/i18n';
@@ -39,6 +39,56 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
       </div>
     </div>
   );
+}
+
+/**
+ * In-app delete confirmation (replaces native window.confirm, which looks
+ * poor on phones and cannot be driven by automated browsers). Usage:
+ *   const { askDelete, confirmModal } = useConfirmDelete(t);
+ *   const remove = (row) => askDelete(t.confirmDelete, async () => { ... }, row.name);
+ *   ...render {confirmModal} once in the page JSX.
+ */
+export function useConfirmDelete(t: Dict): {
+  askDelete: (message: string, action: () => unknown, detail?: string) => void;
+  confirmModal: ReactNode;
+} {
+  const [pending, setPending] = useState<{
+    message: string; detail?: string; action: () => unknown;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const askDelete = (message: string, action: () => unknown, detail?: string) => {
+    setBusy(false);
+    setPending({ message, detail, action });
+  };
+  const close = () => { if (!busy) setPending(null); };
+  const confirm = async () => {
+    if (!pending || busy) return;
+    setBusy(true);
+    try { await pending.action(); } catch { /* page handlers surface their own errors */ }
+    setBusy(false);
+    setPending(null);
+  };
+  const confirmModal = pending ? (
+    <Modal title={t.delete} onClose={close}>
+      <p className="text-sm text-slate-700">{pending.message}</p>
+      {pending.detail ? (
+        <p className="mt-2 break-words rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+          {pending.detail}
+        </p>
+      ) : null}
+      <div className="mt-5 flex gap-2">
+        <Btn variant="ghost" className="min-h-11 flex-1" disabled={busy} onClick={close}>
+          {t.cancel}
+        </Btn>
+        <button type="button" disabled={busy} onClick={() => void confirm()}
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-50">
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+          {t.delete}
+        </button>
+      </div>
+    </Modal>
+  ) : null;
+  return { askDelete, confirmModal };
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {

@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, isOverdue, isToday, money, num, todayISO } from '../lib/format';
 import type { Reminder } from '../types';
-import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal } from '../components/ui';
+import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, useConfirmDelete } from '../components/ui';
 
 export default function Reminders({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [rows, setRows] = useState<Reminder[]>([]);
@@ -68,17 +69,19 @@ export default function Reminders({ ctx }: { ctx: Ctx }) {
     await load(); ctx.refreshBadges();
   };
 
-  const remove = async (id: string) => {
-    if (!window.confirm(t.confirmDelete) || !supabase) return;
+  const remove = (id: string) =>
+    askDelete(t.confirmDelete, async () => {
+    if (!supabase) return;
     const { error: err } = await supabase.from('reminders').delete().eq('id', id);
     if (err) { setError(err.message); return; }
     await load(); ctx.refreshBadges();
-  };
+    });
 
   if (loading) return <Loading t={t} />;
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       {(overdueCount > 0 || todayCount > 0) && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">

@@ -4,12 +4,13 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { currentMonthKey, fmtDate, money, num, todayISO } from '../lib/format';
 import type { Expense, Method } from '../types';
-import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, methodLabel } from '../components/ui';
+import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, methodLabel, useConfirmDelete } from '../components/ui';
 
 const CATEGORIES = ['Food', 'Transport', 'Bills', 'Rent', 'Shopping', 'Health', 'Education', 'Business', 'Other'];
 
 export default function Expenses({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [rows, setRows] = useState<Expense[]>([]);
@@ -71,17 +72,19 @@ export default function Expenses({ ctx }: { ctx: Ctx }) {
     })();
   };
 
-  const remove = async (id: string) => {
-    if (!window.confirm(t.confirmDelete) || !supabase) return;
+  const remove = (id: string) =>
+    askDelete(t.confirmDelete, async () => {
+    if (!supabase) return;
     const { error: err } = await supabase.from('expenses').delete().eq('id', id);
     if (err) { setError(err.message); return; }
     await load();
-  };
+    });
 
   if (loading) return <Loading t={t} />;
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t.month}>

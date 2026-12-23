@@ -4,10 +4,11 @@ import { supabase, uploadPhoto } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, money, num, todayISO } from '../lib/format';
 import type { Product, StockMovement } from '../types';
-import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal } from '../components/ui';
+import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, useConfirmDelete } from '../components/ui';
 
 export default function Stock({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
@@ -89,14 +90,14 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const removeProduct = (row: Product) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const removeProduct = (row: Product) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('products').delete().eq('id', row.id);
       if (err) throw err;
     });
-  };
+    }, row.name);
 
   const openMove = (row: Product, type: 'in' | 'out') => {
     setMoveProduct(row); setMoveType(type);
@@ -124,8 +125,8 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const removeMove = (row: StockMovement) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const removeMove = (row: StockMovement) =>
+    askDelete(t.confirmDelete, async () => {
     const product = products.find((p) => p.id === row.product_id);
     run(async () => {
       if (!supabase) return;
@@ -140,12 +141,13 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
         if (err2) throw err2;
       }
     });
-  };
+    });
 
   if (loading) return <Loading t={t} />;
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="grid grid-cols-3 gap-3">
         <Card><div className="text-lg font-extrabold">{products.length}</div><div className="text-xs text-slate-500">{t.products}</div></Card>

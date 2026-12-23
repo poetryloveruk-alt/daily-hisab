@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, money, num, todayISO } from '../lib/format';
 import type { Loan, LoanPayment, Method } from '../types';
-import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, methodLabel } from '../components/ui';
+import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, methodLabel, useConfirmDelete } from '../components/ui';
 
 function monthsElapsed(startISO: string): number {
   const start = new Date(`${startISO}T00:00:00`);
@@ -16,6 +16,7 @@ function monthsElapsed(startISO: string): number {
 
 export default function Loans({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [loans, setLoans] = useState<Loan[]>([]);
@@ -114,15 +115,15 @@ export default function Loans({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const remove = (row: Loan) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const remove = (row: Loan) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('loans').delete().eq('id', row.id);
       if (err) throw err;
       if (selectedId === row.id) setSelectedId('');
     });
-  };
+    });
 
   const savePayment = (e: FormEvent) => {
     e.preventDefault();
@@ -141,19 +142,20 @@ export default function Loans({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const removePayment = (row: LoanPayment) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const removePayment = (row: LoanPayment) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('loan_payments').delete().eq('id', row.id);
       if (err) throw err;
     });
-  };
+    });
 
   if (loading) return <Loading t={t} />;
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="grid grid-cols-3 gap-3">
         <Card><div className="text-lg font-extrabold text-green-800">{money(totalGivenRemaining, currency)}</div><div className="text-xs text-slate-500">{t.loanGiven} · {t.remaining}</div></Card>

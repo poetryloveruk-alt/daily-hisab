@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { currentMonthKey, fmtDate, money, num, todayISO } from '../lib/format';
 import type { Method, ReceiptData, Rent as RentRow, RentPayment } from '../types';
-import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, ReceiptModal, methodLabel } from '../components/ui';
+import { Badge, Btn, Card, Empty, ErrorBox, Field, Loading, MethodSelect, Modal, ReceiptModal, methodLabel, useConfirmDelete } from '../components/ui';
 
 export default function Rent({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
+  const { askDelete, confirmModal } = useConfirmDelete(t);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [rents, setRents] = useState<RentRow[]>([]);
@@ -97,15 +98,15 @@ export default function Rent({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const remove = (row: RentRow) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const remove = (row: RentRow) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('rents').delete().eq('id', row.id);
       if (err) throw err;
       if (selectedId === row.id) setSelectedId('');
     });
-  };
+    });
 
   const openPay = (row: RentRow) => {
     setSelectedId(row.id);
@@ -129,14 +130,14 @@ export default function Rent({ ctx }: { ctx: Ctx }) {
     });
   };
 
-  const removePayment = (row: RentPayment) => {
-    if (!window.confirm(t.confirmDelete)) return;
+  const removePayment = (row: RentPayment) =>
+    askDelete(t.confirmDelete, async () => {
     run(async () => {
       if (!supabase) return;
       const { error: err } = await supabase.from('rent_payments').delete().eq('id', row.id);
       if (err) throw err;
     });
-  };
+    });
 
   const showReceipt = (rent: RentRow, p: RentPayment) => {
     setReceipt({
@@ -159,6 +160,7 @@ export default function Rent({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="space-y-4">
+      {confirmModal}
       {error && <ErrorBox message={error} />}
       <div className="grid grid-cols-3 gap-3">
         <Card><div className="text-lg font-extrabold">{active.length}</div><div className="text-xs text-slate-500">{t.active}</div></Card>
