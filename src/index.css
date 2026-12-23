@@ -24,6 +24,7 @@ label {
    both 58mm and 80mm thermal printers without clipping. */
 .dh-print-clone { display: none; }
 .dh-designer-clone { display: none; }
+.dh-label-clone { display: none; }
 
 @media print {
   html, body { height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
@@ -76,4 +77,26 @@ label {
   body[data-print-size="thermal"] #receipt-print li { flex-wrap: wrap; row-gap: 0; }
   body[data-print-size="thermal"] #receipt-print li > span { flex: 1 1 100%; }
   body[data-print-size="thermal"] #receipt-print li > b { margin-inline-start: auto; }
+
+  /* Barcode labels (BarcodeLabels.tsx clones .dh-label-clone onto body) */
+  .dh-label-clone { display: block !important; color: #000; background: #fff; }
+  .dh-label {
+    box-sizing: border-box; text-align: center; color: #000; background: #fff;
+    font-family: ui-sans-system, system-ui, "Segoe UI", "Noto Nastaliq Urdu", Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .dh-label-shop { font-size: 8pt; color: #444; }
+  .dh-label-name { font-size: 11pt; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+  .dh-label-price { font-size: 11pt; font-weight: 800; }
+  .dh-label svg { display: block; margin: 1mm auto 0; }
+  /* A4 sheet: 3 labels per row, dashed cut guides */
+  .dh-label-a4 { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .dh-label-a4 .dh-label { padding: 3mm 2mm; border: 0.4pt dashed #bbb; }
+  /* Thermal 58mm: one label wide, each label its own page section */
+  .dh-label-thermal .dh-label {
+    width: 54mm; margin: 0 auto; padding: 2mm 1mm 3mm;
+    break-after: page; page-break-after: always;
+  }
+  .dh-label-thermal .dh-label:last-child { break-after: auto; page-break-after: auto; }
 }

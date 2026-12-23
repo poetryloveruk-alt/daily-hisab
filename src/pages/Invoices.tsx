@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Minus, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
+import { Minus, Pencil, Plus, Printer, ScanBarcode, Search, Share2, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, isOverdue, money, num, todayISO } from '../lib/format';
 import { computeBill, DENOMINATIONS, type BillMethod } from '../lib/billMath';
 import type { Customer, Invoice, InvoiceItem, Product, Shop } from '../types';
 import { Badge, BluetoothPrintButton, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, PrintSizeSelector, printWithSize, useBluetoothPrint, usePrintSize, useConfirmDelete } from '../components/ui';
+import BarcodeScanner, { type ScanResult } from '../components/BarcodeScanner';
+import { normalizeBarcode } from '../lib/barcode';
 
 interface ItemDraft {
   product_id: string | null;
@@ -64,6 +66,9 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
   const [notes, setNotes] = useState('');
   const [drafts, setDrafts] = useState<ItemDraft[]>([{ product_id: null, description: '', qty: '1', unit_price: '', purchase_price: null }]);
   const [formError, setFormError] = useState('');
+  const [scanOpen, setScanOpen] = useState(false);
+  const [wedge, setWedge] = useState('');
+  const [scanMsg, setScanMsg] = useState<ScanResult | null>(null);
 
   // A bill is "connected" when it is new, or was saved through save_bill.
   // Legacy bills keep the old form and old save path, untouched.
@@ -140,7 +145,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
     setEditing(row);
     setCustomer(row?.customer_name ?? ''); setPhone(row?.phone ?? '');
     setCustomerId(row?.customer_id ?? null);
-    setCustomerSearch(''); setProductSearch('');
+    setCustomerSearch(''); setProductSearch(''); setWedge(''); setScanMsg(null);
     setShopId(row?.shop_id ?? null);
     setPayMethod(row?.payment_method ?? 'cash');
     setReceived(row && isConnected(row) ? String(Number(row.amount_received)) : '');
@@ -181,6 +186,21 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
       return blank ? [line] : [...prev, line];
     });
     setProductSearch('');
+  };
+
+  // Scanned/typed barcode -> product goes straight onto the bill (+1 qty if
+  // already there). Used by the camera scanner and the USB/Bluetooth wedge
+  // input alike. SKU is accepted as a fallback for older labels.
+  const handleBarcode = (raw: string): ScanResult => {
+    const code = normalizeBarcode(raw);
+    const product = products.find((p) => p.barcode && normalizeBarcode(p.barcode) === code)
+      ?? products.find((p) => p.sku && normalizeBarcode(p.sku) === code);
+    const result: ScanResult = product
+      ? { ok: true, message: `${product.name} ${t.addedToBill}` }
+      : { ok: false, message: `${t.productNotFound}: ${code}` };
+    if (product) addProduct(product);
+    setScanMsg(result);
+    return result;
   };
 
   const save = (e: FormEvent) => {
@@ -293,7 +313,7 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
     ? customers.filter((c) => (c.name + c.phone).toLowerCase().includes(customerSearch.toLowerCase())).slice(0, 8)
     : [];
   const productMatches = productSearch.trim()
-    ? products.filter((p) => (p.name + p.sku + p.category).toLowerCase().includes(productSearch.toLowerCase())).slice(0, 8)
+    ? products.filter((p) => (p.name + p.sku + p.category + (p.barcode ?? '')).toLowerCase().includes(productSearch.toLowerCase())).slice(0, 8)
     : [];
 
   return (
@@ -424,11 +444,34 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
               <Field label={t.notes}><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
             </div>
 
-            {connected && products.length > 0 && (
+            {connected && (
               <div>
                 <label>{t.addFromStock}</label>
+                <div className="flex gap-2">
+                  <Btn variant="soft" className="shrink-0" onClick={() => setScanOpen(true)}>
+                    <ScanBarcode size={16} />{t.scanToAdd}
+                  </Btn>
+                  <input value={wedge} dir="ltr" inputMode="numeric"
+                    onChange={(e) => setWedge(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (wedge.trim()) handleBarcode(wedge);
+                        setWedge('');
+                      }
+                    }}
+                    placeholder={t.barcodeInput} aria-label={t.barcodeInput}
+                    className="min-w-0 flex-1" />
+                </div>
+                {scanMsg && (
+                  <p aria-live="polite"
+                    className={`mt-2 rounded-lg px-3 py-2 text-sm font-bold ${scanMsg.ok
+                      ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
+                    {scanMsg.message}
+                  </p>
+                )}
                 <input value={productSearch} onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder={t.searchProduct} className="w-full" />
+                  placeholder={t.searchProduct} className="mt-2 w-full" />
                 {productMatches.length > 0 && (
                   <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200">
                     {productMatches.map((p) => (
@@ -567,6 +610,11 @@ export default function Invoices({ ctx }: { ctx: Ctx }) {
             <div className="flex gap-2"><Btn type="submit" disabled={busy}>{t.save}</Btn><Btn variant="ghost" onClick={() => setModal(false)}>{t.cancel}</Btn></div>
           </form>
         </Modal>
+      )}
+
+      {scanOpen && (
+        <BarcodeScanner t={t} title={t.scanToAdd} continuous
+          onClose={() => setScanOpen(false)} onCode={handleBarcode} />
       )}
 
       {printInv && (() => {

@@ -178,6 +178,7 @@ export interface Product {
   low_stock_alert: number;
   unit: string;
   photo_url: string | null;
+  barcode: string | null; // 005: printed label code, unique per owner
   created_at: string;
 }
 

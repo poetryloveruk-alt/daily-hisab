@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Pencil, Plus, Printer, ScanBarcode, Search, Trash2, Wand2 } from 'lucide-react';
 import { supabase, uploadPhoto } from '../lib/supabase';
 import type { Ctx } from '../lib/ctx';
 import { fmtDate, money, num, todayISO } from '../lib/format';
 import type { Product, StockMovement } from '../types';
 import { Avatar, Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Modal, useConfirmDelete } from '../components/ui';
+import BarcodeScanner from '../components/BarcodeScanner';
+import BarcodeLabels from '../components/BarcodeLabels';
+import { barcodeSvgString, generateEan13, normalizeBarcode } from '../lib/barcode';
 
 export default function Stock({ ctx }: { ctx: Ctx }) {
   const { t, currency } = ctx;
@@ -24,6 +27,9 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
   const [sale, setSale] = useState(''); const [qty, setQty] = useState('0');
   const [alertAt, setAlertAt] = useState('5'); const [unit, setUnit] = useState('pcs');
   const [photo, setPhoto] = useState<File | null>(null);
+  const [barcode, setBarcode] = useState('');
+  const [scanBarcode, setScanBarcode] = useState(false);
+  const [labels, setLabels] = useState<{ initialId: string | null } | null>(null);
 
   const [moveModal, setMoveModal] = useState(false);
   const [moveProduct, setMoveProduct] = useState<Product | null>(null);
@@ -53,7 +59,7 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
   const potentialValue = products.reduce((s, p) => s + Number(p.stock_qty) * Number(p.sale_price), 0);
   const filtered = products.filter((p) =>
     (filter === 'all' || isLow(p)) &&
-    (p.name + p.sku + p.category).toLowerCase().includes(search.toLowerCase()));
+    (p.name + p.sku + p.category + (p.barcode ?? '')).toLowerCase().includes(search.toLowerCase()));
   const productName = (id: string) => products.find((p) => p.id === id)?.name ?? '';
 
   const run = async (fn: () => Promise<void>) => {
@@ -68,12 +74,16 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
     setName(row?.name ?? ''); setSku(row?.sku ?? ''); setCategory(row?.category ?? '');
     setPurchase(row ? String(row.purchase_price) : ''); setSale(row ? String(row.sale_price) : '');
     setQty(row ? String(row.stock_qty) : '0'); setAlertAt(row ? String(row.low_stock_alert) : '5');
-    setUnit(row?.unit ?? 'pcs');
+    setUnit(row?.unit ?? 'pcs'); setBarcode(row?.barcode ?? '');
     setProductModal(true);
   };
 
   const saveProduct = (e: FormEvent) => {
     e.preventDefault();
+    const code = normalizeBarcode(barcode);
+    if (code && products.some((p) => p.barcode === code && p.id !== editing?.id)) {
+      setError(t.barcodeTaken); return;
+    }
     run(async () => {
       if (!supabase) return;
       const photoPath = photo ? await uploadPhoto(photo, 'products') : editing?.photo_url ?? null;
@@ -81,14 +91,26 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
         name: name.trim(), sku: sku.trim(), category: category.trim(),
         purchase_price: num(purchase), sale_price: num(sale), stock_qty: num(qty),
         low_stock_alert: num(alertAt), unit: unit.trim() || 'pcs', photo_url: photoPath,
+        barcode: code || null,
       };
       const { error: err } = editing
         ? await supabase.from('products').update(payload).eq('id', editing.id)
         : await supabase.from('products').insert(payload);
-      if (err) throw err;
+      if (err) throw new Error(/duplicate|unique/i.test(err.message) ? t.barcodeTaken : err.message);
       setProductModal(false);
     });
   };
+
+  const generateMissingBarcodes = () => run(async () => {
+    if (!supabase) return;
+    const taken = new Set(products.map((p) => p.barcode).filter(Boolean) as string[]);
+    for (const p of products.filter((x) => !x.barcode)) {
+      const code = generateEan13(taken);
+      taken.add(code);
+      const { error: err } = await supabase.from('products').update({ barcode: code }).eq('id', p.id);
+      if (err) throw err;
+    }
+  });
 
   const removeProduct = (row: Product) =>
     askDelete(t.confirmDelete, async () => {
@@ -168,6 +190,9 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
           <option value="all">{t.all}</option><option value="low">{t.lowStock}</option>
         </select>
         <Btn onClick={() => openProduct(null)}><Plus size={16} />{t.addProduct}</Btn>
+        {products.length > 0 && (
+          <Btn variant="soft" onClick={() => setLabels({ initialId: null })}><Printer size={16} />{t.printLabels}</Btn>
+        )}
       </div>
 
       {products.length === 0 ? <Empty text={t.noProducts} /> : (
@@ -181,8 +206,8 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">{p.name}</span>
                       <span className="block truncate text-xs text-slate-400">
-                        {[p.sku, p.category].filter(Boolean).join(' · ')}
-                        {p.sku || p.category ? ' · ' : ''}
+                        {[p.sku, p.category, p.barcode].filter(Boolean).join(' · ')}
+                        {p.sku || p.category || p.barcode ? ' · ' : ''}
                         {t.purchasePrice}: {money(Number(p.purchase_price), currency)} · {t.salePrice}: {money(Number(p.sale_price), currency)}
                       </span>
                     </span>
@@ -195,6 +220,9 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
                     {isLow(p) && <Badge tone="red">{t.lowStock}</Badge>}
                     <Btn variant="soft" className="!px-2 !py-1.5" onClick={() => openMove(p, 'in')}><ArrowDownCircle size={15} />{t.stockIn}</Btn>
                     <Btn variant="ghost" className="!px-2 !py-1.5" onClick={() => openMove(p, 'out')}><ArrowUpCircle size={15} />{t.stockOut}</Btn>
+                    {p.barcode && (
+                      <button onClick={() => setLabels({ initialId: p.id })} className="text-green-700" aria-label={t.printLabels}><Printer size={15} /></button>
+                    )}
                     <button onClick={() => openProduct(p)} className="text-slate-500" aria-label={t.edit}><Pencil size={15} /></button>
                     <button onClick={() => removeProduct(p)} className="text-red-500" aria-label={t.delete}><Trash2 size={15} /></button>
                   </span>
@@ -243,9 +271,41 @@ export default function Stock({ ctx }: { ctx: Ctx }) {
               <Field label={t.unit}><input value={unit} onChange={(e) => setUnit(e.target.value)} /></Field>
               <Field label={t.photo}><input type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></Field>
             </div>
+            <Field label={t.barcode}>
+              <div className="flex gap-2">
+                <input value={barcode} onChange={(e) => setBarcode(e.target.value)}
+                  placeholder={t.barcodePlaceholder} dir="ltr" className="min-w-0 flex-1" />
+                <Btn variant="soft" className="shrink-0" onClick={() => setBarcode(generateEan13(
+                  new Set(products.filter((p) => p.id !== editing?.id).map((p) => p.barcode).filter(Boolean) as string[])))}>
+                  <Wand2 size={15} />{t.generateBarcode}
+                </Btn>
+                <Btn variant="soft" className="shrink-0" onClick={() => setScanBarcode(true)}>
+                  <ScanBarcode size={15} />{t.scanBarcode}
+                </Btn>
+              </div>
+            </Field>
+            <p className="-mt-1 text-xs text-slate-500">{t.barcodeHint}</p>
+            {normalizeBarcode(barcode) && (
+              <div className="flex justify-center rounded-xl border border-slate-200 bg-white py-2"
+                dangerouslySetInnerHTML={{ __html: barcodeSvgString(barcode, 46, 17) }} />
+            )}
             <div className="flex gap-2"><Btn type="submit" disabled={busy}>{t.save}</Btn><Btn variant="ghost" onClick={() => setProductModal(false)}>{t.cancel}</Btn></div>
           </form>
         </Modal>
+      )}
+
+      {scanBarcode && (
+        <BarcodeScanner t={t} title={t.scanBarcode} continuous={false}
+          onClose={() => setScanBarcode(false)}
+          onCode={(code) => { setBarcode(code); return { ok: true, message: code }; }} />
+      )}
+
+      {labels && (
+        <BarcodeLabels t={t} currency={currency} products={products}
+          shopName={ctx.profile?.full_name || 'Daily Hisab'}
+          initialId={labels.initialId} busy={busy}
+          onGenerateMissing={generateMissingBarcodes}
+          onClose={() => setLabels(null)} />
       )}
 
       {moveModal && moveProduct && (
